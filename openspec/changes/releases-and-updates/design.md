@@ -2,7 +2,9 @@
 
 ## Context
 
-The prototype results are in `docs/decisions.md`. Most important here: Velopack ends every program running from its folder during an update, a program outside it survives, and its documentation mentions only size and SHA1 checks for packages. SignPath Foundation decides itself whether to accept a project and needs an existing release first.
+Tested with a prototype and Velopack 1.2.161: it ends every program running from its folder during an update, a program outside it survives. Its documentation mentions only size and SHA1 checks for packages. SignPath Foundation decides itself whether to accept a project and needs an existing release first.
+
+Blimko uses no original code of `wsl-ssh-pageant`, so its BSD notice is not needed. Native builds need `vswhere.exe` on the PATH, and .NET SDK 10.0.102 has a known vulnerability in its native compiler (GHSA-p3jp-9v83-76w9) that 10.0.405 does not have.
 
 ## Goals / Non-Goals
 

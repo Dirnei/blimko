@@ -1,9 +1,8 @@
 schema: spec-driven
 
-# Only constraints that cannot be read from the code. Findings and reasons are in docs/decisions.md.
+# Only constraints that cannot be read from the code.
 context: |
   Blimko connects a YubiKey (through GnuPG's gpg-agent) to SSH on Windows and WSL 2.
-  Read docs/decisions.md before planning or building. It holds the decisions and prototype results.
   docs/mockups/app.html is the reference for the look and the wording of the UI.
 
   Principles:

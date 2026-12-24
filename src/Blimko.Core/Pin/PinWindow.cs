@@ -307,7 +307,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         UpdateWindow(_window);
         if (!Hidden && GetForegroundWindow() != _window)
         {
-            // Windows refused the focus. The taskbar button flashes until the user comes.
+            // Windows refused the focus. Do not force it: keys meant for another program could count as a wrong PIN.
             var flash = new FlashInfo { Size = (uint)sizeof(FlashInfo), Window = _window, Flags = 3 | 12 };
             FlashWindowEx(&flash);
         }
