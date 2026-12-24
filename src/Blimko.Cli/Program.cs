@@ -76,7 +76,7 @@ static async Task<int> StatusAsync(Instance instance)
     var state = await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(3));
     var view = StatusView.From(state, Settings.Load(instance).WslSystems);
     Console.WriteLine($"{view.Title} {view.Text}");
-    foreach (var row in view.Rows) Console.WriteLine($"  {row.Name,-14}{row.Value}");
+    foreach (var row in view.Rows) Console.WriteLine($"  {row.FullName,-20}{row.Value}");
     return state is { Agent: AgentState.Running, KeyPresent: true } ? 0 : 1;
 }
 

@@ -13,6 +13,8 @@ public sealed record ActivityEntry(EntryKind Kind, DateTimeOffset Time)
     public EntryResult Result { get; init; }
     public string? Program { get; init; }
     public string? StartedBy { get; init; }
+    /// <summary>Where the icon comes from.</summary>
+    public string? ProgramFile { get; init; }
     /// <summary>The WSL system, or null for Windows.</summary>
     public string? System { get; init; }
     public string? User { get; init; }

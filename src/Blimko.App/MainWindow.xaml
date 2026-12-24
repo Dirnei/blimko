@@ -1,6 +1,6 @@
 <Window x:Class="Blimko.App.MainWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="clr-namespace:Blimko.App"
         Title="Blimko" Width="660" Height="620" MinWidth="440" MinHeight="420"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         Background="{DynamicResource Win}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="15">
@@ -92,11 +92,47 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Line}" /><Setter Property="BorderThickness" Value="0,1,0,0" /><Setter Property="Padding" Value="0,11" />
     </Style>
     <Style x:Key="Entry" TargetType="ListBoxItem">
+      <Setter Property="Margin" Value="0,0,22,0" /> <!-- the scroll bar's own space -->
       <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
       <Setter Property="Template">
         <Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border Background="Transparent"><ContentPresenter /></Border></ControlTemplate></Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="Detail" TargetType="TextBlock" BasedOn="{StaticResource Small}">
+      <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
+    </Style>
+    <Style x:Key="Heading" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="17" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="Margin" Value="0,22,0,10" /><Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+    </Style>
+    <Style x:Key="Icon" TargetType="app:IconView">
+      <Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /><Setter Property="Margin" Value="0,0,14,0" /><Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Ink" Value="{DynamicResource Mute}" /><Setter Property="Backing" Value="{DynamicResource Win}" />
+    </Style>
+    <DataTemplate x:Key="StatusRow">
+                <Border Style="{StaticResource RowLine}">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="12,0,0,0">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="Foreground" Value="{DynamicResource Go}" />
+                          <Style.Triggers><DataTrigger Binding="{Binding Bad}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></DataTrigger></Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                    <app:IconView Icon="{Binding Icon}" Style="{StaticResource Icon}" /><StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Name}" Style="{StaticResource Strong}" /><TextBlock Text="{Binding Detail}" Style="{StaticResource Detail}" /></StackPanel>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+    <DataTemplate x:Key="SwitchRow">
+              <Border Style="{StaticResource RowLine}">
+                <DockPanel>
+                  <CheckBox DockPanel.Dock="Right" IsChecked="{Binding On}" IsEnabled="{Binding Idle}" Style="{StaticResource Toggle}" Margin="14,0,4,0"
+                            VerticalAlignment="Center" AutomationProperties.Name="{Binding FullName}" AutomationProperties.HelpText="{Binding Detail}" />
+                  <app:IconView Icon="{Binding Icon}" Style="{StaticResource Icon}" /><StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Title}" Style="{StaticResource Strong}" /><TextBlock Text="{Binding Detail}" Style="{StaticResource Detail}" /></StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
   </Window.Resources>
 
   <TabControl SelectedIndex="{Binding Page}" Background="Transparent" BorderThickness="0" Padding="0">
@@ -134,31 +170,17 @@
               <TextBlock Text="{Binding Message}" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
           </Grid>
-          <ItemsControl ItemsSource="{Binding View.Rows}" Focusable="False">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Border Style="{StaticResource RowLine}">
-                  <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="12,0,0,0">
-                      <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                          <Setter Property="Foreground" Value="{DynamicResource Go}" />
-                          <Style.Triggers><DataTrigger Binding="{Binding Bad}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></DataTrigger></Style.Triggers>
-                        </Style>
-                      </TextBlock.Style>
-                    </TextBlock>
-                    <StackPanel><TextBlock Text="{Binding Name}" Style="{StaticResource Strong}" /><TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" /></StackPanel>
-                  </DockPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding View.WindowsRows}" ItemTemplate="{StaticResource StatusRow}" Focusable="False" />
+          <StackPanel Visibility="{Binding View.HasWsl, Converter={StaticResource Visible}}">
+            <TextBlock Text="Linux systems (WSL)" Style="{StaticResource Heading}" />
+            <ItemsControl ItemsSource="{Binding View.WslRows}" ItemTemplate="{StaticResource StatusRow}" Focusable="False" />
+          </StackPanel>
         </StackPanel>
       </ScrollViewer>
     </TabItem>
 
     <TabItem Header="Activity" Style="{StaticResource Tab}">
-      <DockPanel Margin="22,12,22,14">
+      <DockPanel Margin="22,0,0,14">
         <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" />
         <WrapPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
           <Button Content="Open log file" Command="{Binding OpenLog}" Style="{StaticResource Plain}" />
@@ -168,14 +190,32 @@
         <Grid>
           <TextBlock Text="Nothing happened yet. Logins with your YubiKey appear here." Style="{StaticResource Small}" FontSize="15" Margin="0,10"
                      Visibility="{Binding NoEntries, Converter={StaticResource Visible}}" />
-          <ListBox ItemsSource="{Binding Entries}" ItemContainerStyle="{StaticResource Entry}" Background="Transparent" BorderThickness="0" Padding="0"
+          <ListBox ItemsSource="{Binding EntriesByDay}" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel" ItemContainerStyle="{StaticResource Entry}" Background="Transparent" BorderThickness="0" Padding="0"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Recent activity">
+            <ListBox.GroupStyle>
+              <GroupStyle>
+                <GroupStyle.ContainerStyle>
+                  <Style TargetType="GroupItem">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="GroupItem">
+                          <StackPanel><TextBlock Text="{Binding Name}" Style="{StaticResource Heading}" Margin="0,16,0,8" /><ItemsPresenter /></StackPanel>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </GroupStyle.ContainerStyle>
+              </GroupStyle>
+            </ListBox.GroupStyle>
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <Border Style="{StaticResource RowLine}">
                   <DockPanel>
-                    <TextBlock Text="{Binding Time}" Style="{StaticResource Small}" MinWidth="48" Margin="0,1,14,0" />
-                    <StackPanel>
+                    <TextBlock Text="{Binding Time}" Style="{StaticResource Small}" MinWidth="40" Margin="0,0,12,0" VerticalAlignment="Center" />
+                    <app:IconView Icon="{Binding Icon}" Style="{StaticResource Icon}" />
+                    <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="{Binding Title}">
                         <TextBlock.Style>
                           <Style TargetType="TextBlock" BasedOn="{StaticResource Strong}">
@@ -183,7 +223,7 @@
                           </Style>
                         </TextBlock.Style>
                       </TextBlock>
-                      <TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" />
+                      <TextBlock Text="{Binding Detail}" Style="{StaticResource Detail}" />
                     </StackPanel>
                   </DockPanel>
                 </Border>
@@ -196,19 +236,14 @@
 
     <TabItem Header="Settings" Style="{StaticResource Tab}">
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <ItemsControl ItemsSource="{Binding Switches}" Margin="22,12" Focusable="False">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Style="{StaticResource RowLine}">
-                <DockPanel>
-                  <CheckBox DockPanel.Dock="Right" IsChecked="{Binding On}" IsEnabled="{Binding Idle}" Style="{StaticResource Toggle}" Margin="14,0,4,0"
-                            VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}" />
-                  <StackPanel><TextBlock Text="{Binding Title}" Style="{StaticResource Strong}" /><TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" /></StackPanel>
-                </DockPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <StackPanel Margin="22,12">
+          <ItemsControl ItemsSource="{Binding WindowsSwitches}" ItemTemplate="{StaticResource SwitchRow}" Focusable="False" />
+          <StackPanel Visibility="{Binding HasWsl, Converter={StaticResource Visible}}">
+            <TextBlock Text="Linux systems (WSL)" Style="{StaticResource Heading}" Margin="0,24,0,0" />
+            <TextBlock Text="Linux that runs inside Windows. Switch on where ssh and Git may use your YubiKey." Style="{StaticResource Small}" Margin="0,2,0,10" />
+            <ItemsControl ItemsSource="{Binding WslSwitches}" ItemTemplate="{StaticResource SwitchRow}" Focusable="False" />
+          </StackPanel>
+        </StackPanel>
       </ScrollViewer>
     </TabItem>
   </TabControl>

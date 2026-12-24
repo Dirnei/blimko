@@ -1,6 +1,9 @@
 namespace Blimko.Core.Agent;
 
-public sealed record ProcessEntry(int Id, int ParentId, string Name, DateTime Started, string? CommandLine);
+public sealed record ProcessEntry(int Id, int ParentId, string Name, DateTime Started, string? CommandLine)
+{
+    public string? File { get; init; }
+}
 
 public interface IProcessTable
 {
@@ -10,6 +13,9 @@ public interface IProcessTable
 /// <summary>Which program asked. It is information for the user only and never decides anything.</summary>
 public sealed record Origin(string? Program, string? StartedBy)
 {
+    /// <summary>The program file whose icon the user knows best: that of the app, else of git, the shell or the client.</summary>
+    public string? File { get; init; }
+
     private static readonly Dictionary<string, string> Apps = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Code"] = "VS Code", ["Code - Insiders"] = "VS Code", ["VSCodium"] = "VSCodium", ["Cursor"] = "Cursor",
@@ -32,7 +38,7 @@ public sealed record Origin(string? Program, string? StartedBy)
         if (client is null) return new(null, null);
 
         var program = Name(client);
-        string? app = null, shell = null;
+        string? app = null, shell = null, appFile = null, gitFile = null, shellFile = null;
         var nearClient = true; // only shells between here and the client, so git started exactly this ssh
         var child = client;
         for (var depth = 0; depth < 20 && app is null; depth++)
@@ -41,13 +47,17 @@ public sealed record Origin(string? Program, string? StartedBy)
             // Windows reuses process IDs. A real parent is never younger than its child.
             if (parent is null || parent.Started > child.Started || parent.Id == child.Id) break;
             var name = Name(parent);
-            if (nearClient && name.Equals("git", StringComparison.OrdinalIgnoreCase)) program = "Git";
-            else if (Apps.TryGetValue(name, out var known)) app = known;
-            else if (Shells.TryGetValue(name, out var s)) shell ??= s;
+            if (nearClient && name.Equals("git", StringComparison.OrdinalIgnoreCase)) (program, gitFile) = ("Git", parent.File);
+            else if (Apps.TryGetValue(name, out var known)) (app, appFile) = (known, parent.File);
+            else if (Shells.TryGetValue(name, out var s))
+            {
+                shell ??= s;
+                shellFile ??= parent.File;
+            }
             else nearClient = false;
             child = parent;
         }
-        return new(program, app ?? shell);
+        return new(program, app ?? shell) { File = appFile ?? gitFile ?? shellFile ?? client.File };
     }
 
     private static string Name(ProcessEntry p) => Text.Clean(Path.GetFileNameWithoutExtension(p.Name));

@@ -176,6 +176,26 @@ public class OriginTests
     public void Unknown_client_keeps_its_name() =>
         Assert.Equal(new Origin("mytool", null), Origin.Find(Table.Chain("mytool.exe", "explorer.exe"), 1));
 
+    [Theory]
+    [InlineData("Code.exe", "ssh.exe", "sh.exe", "git.exe", "Code.exe")]
+    [InlineData("git.exe", "ssh.exe", "git.exe", "pwsh.exe", "explorer.exe")]
+    [InlineData("pwsh.exe", "ssh.exe", "pwsh.exe", "explorer.exe")]
+    [InlineData("mytool.exe", "mytool.exe", "explorer.exe")]
+    public void File_is_that_of_the_program_the_user_knows_best(string expected, params string[] chain)
+    {
+        var t = new WithFiles(Table.Chain(chain));
+        Assert.Equal(@"C:\" + expected, Origin.Find(t, 1).File);
+    }
+
+    private sealed class WithFiles(IProcessTable inner) : IProcessTable
+    {
+        public ProcessEntry? Find(int id) => inner.Find(id) is { } p ? p with { File = @"C:\" + p.Name } : null;
+    }
+
+    [Fact]
+    public void Own_process_has_a_file() =>
+        Assert.Equal(Environment.ProcessPath, new Blimko.Core.Windows.ProcessTable().Find(Environment.ProcessId)!.File, ignoreCase: true);
+
     [Fact]
     public void Client_that_is_gone_is_unknown() => Assert.Equal(new Origin(null, null), Origin.Find(new Table(), 1));
 

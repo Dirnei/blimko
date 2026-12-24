@@ -12,7 +12,10 @@ public interface IPinWindow
 }
 
 /// <summary>Who asks, as far as it is known.</summary>
-public sealed record Requester(string? Program, string? StartedBy, string? System, string? User, string? Server);
+public sealed record Requester(string? Program, string? StartedBy, string? System, string? User, string? Server)
+{
+    public string? ProgramFile { get; init; }
+}
 
 /// <summary>Knows the open signature requests and which of them waits for the user.</summary>
 public sealed class RequestTracker(TimeProvider time, IPinWindow pins)
@@ -58,7 +61,7 @@ public sealed class RequestTracker(TimeProvider time, IPinWindow pins)
         {
             Result = signed ? EntryResult.Ok : request.Cancelled ? EntryResult.Cancelled : EntryResult.Failed,
             Program = request.Who.Program, StartedBy = request.Who.StartedBy, System = request.Who.System,
-            User = request.Who.User, Server = request.Who.Server,
+            User = request.Who.User, Server = request.Who.Server, ProgramFile = request.Who.ProgramFile,
         };
     }
 

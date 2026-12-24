@@ -42,9 +42,16 @@ public sealed unsafe class ProcessTable : IProcessTable
         try
         {
             if (!Native.GetProcessTimes(handle, out var created, out _, out _, out _)) return null;
-            return new(id, parent, name, DateTime.FromFileTimeUtc(created), CommandLine(handle));
+            return new(id, parent, name, DateTime.FromFileTimeUtc(created), CommandLine(handle)) { File = FileOf(handle) };
         }
         finally { Native.CloseHandle(handle); }
+    }
+
+    private static string? FileOf(nint handle)
+    {
+        var buffer = stackalloc char[1024];
+        var size = 1024u;
+        return Native.QueryFullProcessImageNameW(handle, 0, buffer, ref size) ? new string(buffer, 0, (int)size) : null;
     }
 
     private static string? CommandLine(nint handle)

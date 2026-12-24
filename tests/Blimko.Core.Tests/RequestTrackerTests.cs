@@ -17,6 +17,14 @@ public class RequestTrackerTests
     }
 
     [Fact]
+    public void Entry_keeps_the_program_file()
+    {
+        var t = new RequestTracker(new Clock(), new Pins());
+        var r = t.Begin(new(SignKind.Login), new("Git", null, null, null, null) { ProgramFile = @"C:\git.exe" });
+        Assert.Equal(@"C:\git.exe", t.End(r, true).ProgramFile);
+    }
+
+    [Fact]
     public void Time_spent_on_the_pin_does_not_count_as_waiting_for_a_touch()
     {
         var (clock, pins) = (new Clock(), new Pins { Open = 1 });

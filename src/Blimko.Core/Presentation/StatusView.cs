@@ -9,6 +9,17 @@ public enum Mood { Waiting, Asleep, Missing, Ready }
 
 public enum UserAction { CancelRequest, Repair, ShowLog, StartBridge }
 
+/// <summary>Drawn when there is no picture.</summary>
+public enum Symbol { Key, Lock, Terminal, Power, Bell }
+
+/// <summary>Which picture to show: that of a WSL system, a program file or one of Blimko's faces. The app looks for it.</summary>
+public sealed record IconRef(Symbol Symbol)
+{
+    public string? System { get; init; }
+    public string? File { get; init; }
+    public string? Face { get; init; }
+}
+
 // ToString of these is what a screen reader says for an item in a list.
 
 public sealed record ActionButton(string Label, UserAction Action, bool Primary = false)
@@ -18,7 +29,11 @@ public sealed record ActionButton(string Label, UserAction Action, bool Primary 
 
 public sealed record StatusRow(string Name, string Detail, string Value, bool Bad = false)
 {
-    public override string ToString() => $"{Name}: {Value}. {Detail}";
+    /// <summary>Whether this is a Linux system in WSL and not a part of Windows.</summary>
+    public bool Wsl { get; init; }
+    public IconRef Icon => Wsl ? new(Symbol.Terminal) { System = Name } : new(Name switch { "YubiKey" => Symbol.Key, "GPG agent" => Symbol.Lock, _ => Symbol.Terminal });
+    public string FullName => Wsl ? Name + " (WSL)" : Name;
+    public override string ToString() => $"{FullName}: {Value}. {Detail}".TrimEnd();
 }
 
 /// <summary>What the tray icon, the status page and "blimko status" say about a state.</summary>
@@ -26,6 +41,9 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
 {
     public ActionButton[] Buttons { get; init; } = [];
     public StatusRow[] Rows { get; init; } = [];
+    public IEnumerable<StatusRow> WindowsRows => Rows.Where(r => !r.Wsl);
+    public IEnumerable<StatusRow> WslRows => Rows.Where(r => r.Wsl);
+    public bool HasWsl => WslRows.Any();
 
     /// <param name="s">The bridge's state, or null when it does not run.</param>
     /// <param name="wslSystems">The WSL systems that are switched on.</param>
@@ -39,7 +57,7 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
             s is null ? new("GPG agent", "GnuPG", "Unknown", Bad: true)
                 : new("GPG agent", "GnuPG", s.Agent switch { AgentState.Running => "Running", AgentState.NotRunning => "Not running", _ => "Not answering" }, s.Agent != AgentState.Running),
             new("Windows SSH", "Used by ssh, Git and VS Code", s is null ? "Not connected" : "Connected", s is null),
-            .. wslSystems.Select(w => new StatusRow(w, "WSL", s is null ? "Not connected" : "Connected", s is null)),
+            .. wslSystems.Select(w => new StatusRow(w, "", s is null ? "Not connected" : "Connected", s is null) { Wsl = true }),
         ],
     };
 
@@ -78,32 +96,31 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
     }
 
     internal static string Who(string? program, string? system) =>
-        (string.IsNullOrEmpty(program) ? "An unknown program" : program) + (system is null ? "" : " in " + system);
+        (string.IsNullOrEmpty(program) ? "An unknown program" : program) + (system is null ? "" : $" in {system} (WSL)");
 
     internal static string Short(string server) => server.StartsWith("SHA256:") ? "a server that is not in known_hosts" : server;
 }
 
-/// <summary>One line on the activity page.</summary>
-public sealed record EntryView(string Time, string Title, string Detail, bool Bad)
+/// <summary>One line on the activity page: what happened, and below it who did it.</summary>
+public sealed record EntryView(string Day, string Time, string Title, string Detail, bool Bad)
 {
-    public override string ToString() => $"{Time}, {Title}. {Detail}";
+    public required IconRef Icon { get; init; }
+    public override string ToString() => $"{Day} {Time}, {Title}. {Detail}";
 
     public static EntryView From(ActivityEntry e, DateTimeOffset now)
     {
         var local = e.Time.ToLocalTime();
-        var time = local.Date == now.ToLocalTime().Date ? local.ToString("HH:mm") : local.ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        var who = StatusView.Who(e.Program, e.System);
         var title = (e.Kind, e.Result) switch
         {
-            (EntryKind.Login, EntryResult.Ok) => who + " signed in" + To(e),
-            (EntryKind.Login, EntryResult.Cancelled) => $"You stopped {who} from signing in" + To(e),
-            (EntryKind.Login, _) => who + " could not sign in" + To(e),
-            (EntryKind.FileSignature, EntryResult.Ok) => who + " signed a file",
-            (EntryKind.FileSignature, EntryResult.Cancelled) => $"You stopped {who} from signing a file",
-            (EntryKind.FileSignature, _) => who + " could not sign a file",
-            (EntryKind.OtherSignature, EntryResult.Ok) => who + " used your key",
-            (EntryKind.OtherSignature, EntryResult.Cancelled) => $"You stopped {who} from using your key",
-            (EntryKind.OtherSignature, _) => who + " could not use your key",
+            (EntryKind.Login, EntryResult.Ok) => "Signed in" + To(e),
+            (EntryKind.Login, EntryResult.Cancelled) => "You stopped a login" + To(e),
+            (EntryKind.Login, _) => "Could not sign in" + To(e),
+            (EntryKind.FileSignature, EntryResult.Ok) => "Signed a file",
+            (EntryKind.FileSignature, EntryResult.Cancelled) => "You stopped a file signature",
+            (EntryKind.FileSignature, _) => "Could not sign a file",
+            (EntryKind.OtherSignature, EntryResult.Ok) => "Your key was used",
+            (EntryKind.OtherSignature, EntryResult.Cancelled) => "You stopped a use of your key",
+            (EntryKind.OtherSignature, _) => "Your key could not be used",
             (EntryKind.Repair, EntryResult.Ok) => "The connection was repaired",
             (EntryKind.Repair, _) => "The repair did not help",
             (EntryKind.KeyPluggedIn, _) => "YubiKey plugged in",
@@ -112,19 +129,28 @@ public sealed record EntryView(string Time, string Title, string Detail, bool Ba
         };
         var detail = e.Detail ?? "";
         if (e.Kind is EntryKind.Login or EntryKind.FileSignature or EntryKind.OtherSignature)
-        {
-            detail = string.Join(", ", new[]
+            detail = string.Join(" · ", new[]
             {
-                e.System is null ? "Windows" : null,
-                e.StartedBy is null ? null : "started by " + e.StartedBy,
-                e.User is null ? null : "as user " + e.User,
+                e.Detail,
+                (string.IsNullOrEmpty(e.Program) ? "Unknown program" : e.Program) + (e.StartedBy is null ? "" : ", started by " + e.StartedBy),
+                e.System is null ? "Windows" : e.System + " (WSL)",
+                e.User is null or "git" ? null : "as user " + e.User, // every Git server uses the name git
                 e.Kind != EntryKind.Login ? null : e.Server is null ? "server unknown" : e.Server.StartsWith("SHA256:") ? "server key " + e.Server : null,
-                e.Detail is null ? null : char.ToLowerInvariant(e.Detail[0]) + e.Detail[1..],
-            }.Where(x => x is not null));
-            if (detail.Length > 0) detail = char.ToUpperInvariant(detail[0]) + detail[1..];
-        }
-        return new(time, title, detail, e.Result == EntryResult.Failed);
+            }.Where(x => !string.IsNullOrEmpty(x)));
+        return new(DayName(local.Date, now.ToLocalTime().Date), local.ToString("HH:mm"), title, detail, e.Result == EntryResult.Failed) { Icon = IconOf(e) };
     }
+
+    private static IconRef IconOf(ActivityEntry e) => e.Kind switch
+    {
+        EntryKind.KeyRemoved => new(Symbol.Key) { Face = "missing" },
+        EntryKind.Repair when e.Result != EntryResult.Ok => new(Symbol.Key) { Face = "asleep" },
+        EntryKind.Repair or EntryKind.KeyPluggedIn or EntryKind.Started => new(Symbol.Key) { Face = "ready" },
+        _ => new(Symbol.Terminal) { System = e.System, File = e.System is null ? e.ProgramFile : null },
+    };
+
+    private static string DayName(DateTime day, DateTime today) =>
+        day == today ? "Today" : day == today.AddDays(-1) ? "Yesterday"
+        : day.ToString(day.Year == today.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string To(ActivityEntry e) => e.Server is null ? "" : " to " + StatusView.Short(e.Server);
 }

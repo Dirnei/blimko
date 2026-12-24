@@ -167,7 +167,7 @@ public sealed class Bridge
             if (remote is not null)
                 return new(remote.Program is "" ? null : remote.Program == "git" ? "Git" : remote.Program, null, remote.System, what.User, server);
             var origin = Origin.Find(_parts.Processes, processId);
-            return new(origin.Program, origin.StartedBy, null, what.User, server);
+            return new(origin.Program, origin.StartedBy, null, what.User, server) { ProgramFile = origin.File };
         }
         catch (Exception e)
         {

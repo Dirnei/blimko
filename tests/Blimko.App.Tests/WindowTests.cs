@@ -126,7 +126,7 @@ public sealed class WindowTests : IDisposable
         new(EntryKind.Started, Now.AddHours(-3)) { Detail = "Version 0.1.0" },
         new(EntryKind.Repair, Now.AddHours(-2)) { Detail = "gpg-agent was restarted" },
         new(EntryKind.Login, Now.AddHours(-1)) { Program = "ssh", System = "Debian", User = "deploy", Result = EntryResult.Failed, Detail = "The YubiKey was not found" },
-        new(EntryKind.Login, Now) { Program = "Git", StartedBy = "VS Code", User = "git", Server = "github.com" },
+        new(EntryKind.Login, Now) { Program = "Git", StartedBy = "VS Code", User = "git", Server = "github.com", ProgramFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") },
     ];
 
     [Theory]
@@ -180,7 +180,7 @@ public sealed class WindowTests : IDisposable
         Settle(w);
         var items = All<ListBoxItem>(w);
         Assert.Equal(4, items.Count);
-        Assert.Contains("Git signed in to github.com. Windows, started by VS Code", UIElementAutomationPeer.CreatePeerForElement(items[0]).GetName());
+        Assert.Contains("Signed in to github.com. Git, started by VS Code", UIElementAutomationPeer.CreatePeerForElement(items[0]).GetName());
         Picture(w, "activity-light");
         w.ApplyTheme(Theme.Dark);
         Settle(w);
@@ -188,6 +188,26 @@ public sealed class WindowTests : IDisposable
         model.Receive(new(ControlMessage.History) { Entries = [] });
         Assert.True(model.NoEntries);
         w.Close();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Long_activity_scrolls() => Sta(() =>
+    {
+        var model = Model();
+        model.Page = 1;
+        model.Receive(new(ControlMessage.State) { Bridge = Ready });
+        model.Receive(new(ControlMessage.History) { Entries = [.. Enumerable.Range(0, 12).SelectMany(i => Sample.Select(e => e with { Time = e.Time.AddHours(5 * (i - 11)) }))] });
+        foreach (var (name, theme) in new[] { ("light", Theme.Light), ("dark", Theme.Dark) })
+        {
+            var w = Open(model, theme);
+            Picture(w, "activity-long-" + name);
+            var list = All<ListBox>(w).Single();
+            Rect Place(FrameworkElement e) => e.TransformToAncestor(w).TransformBounds(new(e.RenderSize));
+            var bar = Place(All<System.Windows.Controls.Primitives.ScrollBar>(list).Single(b => b.Orientation == Orientation.Vertical && b.IsVisible));
+            Assert.All(All<ListBoxItem>(list), i => Assert.True(Place(i).Right <= bar.Left, $"a row ends at {Place(i).Right}, the scroll bar begins at {bar.Left}"));
+            w.Close();
+        }
         return Task.CompletedTask;
     });
 
@@ -210,7 +230,7 @@ public sealed class WindowTests : IDisposable
     public void Switch_goes_back_when_the_change_failed() => Sta(async () =>
     {
         _backend.Wsl = new(false, "It did not work.", []);
-        var debian = Model().Switches.Single(s => s.Title == "Use in Debian");
+        var debian = Model().Switches.Single(s => s.Title == "Debian");
         debian.On = true;
         await debian.Applied;
         Assert.False(debian.On);
@@ -231,7 +251,7 @@ public sealed class WindowTests : IDisposable
         _backend.Wsl = new(true, "Open a new shell to use it.", ["~/.bashrc line 117: export SSH_AUTH_SOCK=..."]);
         var model = Model();
         model.Page = 2;
-        var debian = model.Switches.Single(s => s.Title == "Use in Debian");
+        var debian = model.Switches.Single(s => s.Title == "Debian");
         debian.On = true;
         await debian.Applied;
         Assert.Contains("line 117", debian.Detail);
@@ -242,6 +262,57 @@ public sealed class WindowTests : IDisposable
             w.Close();
         }
     });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void Wsl_systems_stand_below_their_own_heading(int page) => Sta(async () =>
+    {
+        var model = Model();
+        model.Page = page;
+        model.Receive(new(ControlMessage.State) { Bridge = Ready });
+        List<string> Texts()
+        {
+            var w = Open(model, Theme.Dark);
+            var texts = All<TextBlock>(w).Where(t => t.IsVisible).Select(t => t.Text).ToList();
+            if (page == 0) Picture(w, "ready-wsl-dark");
+            w.Close();
+            return texts;
+        }
+        if (page == 0) Assert.DoesNotContain("Linux systems (WSL)", Texts()); // none is switched on
+        foreach (var s in model.Switches.Where(s => s.Wsl)) { s.On = true; await s.Applied; }
+        var all = Texts();
+        var heading = all.IndexOf("Linux systems (WSL)");
+        Assert.True(heading > all.IndexOf(page == 0 ? "Windows SSH" : "Notify me"));
+        Assert.True(all.IndexOf("Debian") > heading && all.IndexOf("Ubuntu-22.04") > heading);
+    });
+
+    [Fact]
+    public void Activity_has_a_heading_for_every_day_that_stays_right_after_midnight() => Sta(() =>
+    {
+        var clock = new Clock { Now = Now };
+        var model = new MainViewModel(_instance, _backend, clock) { Page = 1 };
+        model.Receive(new(ControlMessage.History) { Entries = [Sample[0] with { Time = Now.AddDays(-1) }, .. Sample] });
+        string[] Headings()
+        {
+            var w = Open(model, Theme.Light);
+            var texts = All<GroupItem>(w).Select(g => All<TextBlock>(g)[0].Text).ToArray();
+            w.Close();
+            return texts;
+        }
+        Assert.Equal(["Today", "Yesterday"], Headings());
+        clock.Now = Now.AddDays(1);
+        model.Page = 0;
+        model.Page = 1;
+        Assert.Equal(["Yesterday", "Wednesday, 23 December"], Headings());
+        return Task.CompletedTask;
+    });
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 
     [Fact]
     public void Diagnosis_is_copied() => Sta(async () =>
@@ -292,6 +363,7 @@ public sealed class WindowTests : IDisposable
         var model = Model();
         model.Page = page;
         model.Receive(new(ControlMessage.State) { Bridge = Ready });
+        model.Receive(new(ControlMessage.History) { Entries = Sample });
         var w = Open(model, Theme.Light);
         var names = new List<string>();
         void Walk(AutomationPeer p)
@@ -302,7 +374,7 @@ public sealed class WindowTests : IDisposable
         Walk(UIElementAutomationPeer.CreatePeerForElement(w));
         w.Close();
         Assert.Contains(text, names);
-        Assert.DoesNotContain(names, n => n.Contains(" { ") || n.StartsWith("Blimko.")); // no raw objects
+        Assert.DoesNotContain(names, n => n.Contains(" { ") || n.StartsWith("Blimko.") || n.StartsWith("System.")); // no raw objects
         return Task.CompletedTask;
     });
 

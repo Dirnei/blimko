@@ -58,6 +58,10 @@ internal static unsafe partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetProcessTimes(nint process, out long created, out long exited, out long kernel, out long user);
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool QueryFullProcessImageNameW(nint process, uint flags, char* name, ref uint size);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct UnicodeString { public ushort Length, MaximumLength; public char* Buffer; }
 

@@ -22,6 +22,7 @@ internal partial class MainWindow : Window
             Icon = System.Windows.Media.Imaging.BitmapFrame.Create(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
         ShowFace();
         model.PropertyChanged += OnModelChanged;
+        Activated += (_, _) => model.RefreshDays();
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Closed += (_, _) =>
         {
@@ -52,8 +53,7 @@ internal partial class MainWindow : Window
     private void ShowFace()
     {
         var face = _model.View.Mood switch { Mood.Waiting => "touch", Mood.Asleep => "asleep", Mood.Missing => "missing", _ => "ready" };
-        using var r = new StreamReader(typeof(MainWindow).Assembly.GetManifestResourceStream($"blimko-{face}.svg")!);
-        Face.Source = new DrawingImage(SvgDrawing.Read(r.ReadToEnd()).Drawing);
+        Face.Source = Icons.Find(new(Symbol.Key) { Face = face }, light: true);
         AutomationProperties.SetName(Face, "Blimko, " + face);
     }
 }

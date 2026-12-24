@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows.Data;
 using System.Windows.Input;
 using Blimko.Core;
 using Blimko.Core.Activity;
@@ -39,7 +40,11 @@ internal sealed class Switch(string title, string detail, bool on, Func<bool, Ta
     private string _detail = detail;
 
     public string Title => title;
-    public override string ToString() => title;
+    /// <summary>Whether this switches a Linux system in WSL and not something in Windows.</summary>
+    public bool Wsl { get; init; }
+    public IconRef Icon => Wsl ? new(Symbol.Terminal) { System = title } : new(title == "Notify me" ? Symbol.Bell : Symbol.Power);
+    public string FullName => Wsl ? $"Use in {title} (WSL)" : title;
+    public override string ToString() => FullName;
     public string Detail { get => _detail; private set => Set(ref _detail, value); }
     public bool Idle { get => _idle; private set => Set(ref _idle, value); }
     public bool On { get => _on; set { if (Set(ref _on, value)) _ = ApplyAsync(value); } }
@@ -70,6 +75,8 @@ internal sealed class MainViewModel : Observable
     private StatusView _view;
     private int _page;
     private string _message = "";
+    private readonly List<ActivityEntry> _raw = [];
+    private DateTime _today;
 
     public MainViewModel(Instance instance, IBackend backend, TimeProvider? time = null)
     {
@@ -92,8 +99,9 @@ internal sealed class MainViewModel : Observable
             new("Notify me", "When a login fails because the YubiKey is missing or a repair did not help", _settings.Notifications, on => ChangeAsync(
                 () => null, s => s with { Notifications = on })),
             .. _backend.WslSystems().Union(_settings.WslSystems).Select(w =>
-                new Switch("Use in " + w, "Sets up SSH in this WSL system", _settings.WslSystems.Contains(w), on => SwitchWslAsync(w, on))),
+                new Switch(w, "", _settings.WslSystems.Contains(w), on => SwitchWslAsync(w, on)) { Wsl = true }),
         ];
+        EntriesByDay = new ListCollectionView(Entries) { GroupDescriptions = { new PropertyGroupDescription(nameof(EntryView.Day)) } };
     }
 
     public Command Act { get; }
@@ -101,12 +109,16 @@ internal sealed class MainViewModel : Observable
     public Command CopyDiagnosis { get; }
     public Command ClearHistory { get; }
     public Switch[] Switches { get; }
+    public IEnumerable<Switch> WindowsSwitches => Switches.Where(s => !s.Wsl);
+    public IEnumerable<Switch> WslSwitches => Switches.Where(s => s.Wsl);
+    public bool HasWsl => WslSwitches.Any();
     public ObservableCollection<EntryView> Entries { get; } = [];
+    public ListCollectionView EntriesByDay { get; }
     public bool NoEntries => Entries.Count == 0;
     public bool Notifications => _settings.Notifications;
 
     public StatusView View { get => _view; private set => Set(ref _view, value); }
-    public int Page { get => _page; set => Set(ref _page, value); }
+    public int Page { get => _page; set { Set(ref _page, value); RefreshDays(); } }
     /// <summary>The result of the last action, shown below the buttons.</summary>
     public string Message { get => _message; private set => Set(ref _message, value); }
 
@@ -119,13 +131,31 @@ internal sealed class MainViewModel : Observable
             Refresh();
         }
         if (m.Entries is not { } entries) return;
-        if (m.Type == ControlMessage.History) Entries.Clear();
-        foreach (var e in entries)
-        {
-            Entries.Insert(0, EntryView.From(e, _time.GetUtcNow()));
-            if (Entries.Count > History.Limit) Entries.RemoveAt(Entries.Count - 1);
-        }
+        RefreshDays();
+        if (m.Type == ControlMessage.History) { _raw.Clear(); Entries.Clear(); }
+        foreach (var e in entries) Add(e);
         Changed(nameof(NoEntries));
+    }
+
+    private void Add(ActivityEntry e)
+    {
+        _raw.Add(e);
+        Entries.Insert(0, EntryView.From(e, _time.GetUtcNow()));
+        if (_raw.Count <= History.Limit) return;
+        _raw.RemoveAt(0);
+        Entries.RemoveAt(Entries.Count - 1);
+    }
+
+    /// <summary>After midnight "Today" is another day, so the list is made again.</summary>
+    public void RefreshDays()
+    {
+        var today = _time.GetUtcNow().ToLocalTime().Date;
+        if (today == _today) return;
+        _today = today;
+        ActivityEntry[] all = [.. _raw];
+        _raw.Clear();
+        Entries.Clear();
+        foreach (var e in all) Add(e);
     }
 
     public void Disconnected()

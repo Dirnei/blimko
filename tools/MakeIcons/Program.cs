@@ -14,19 +14,18 @@ var preview = new List<(string Name, BitmapSource[] Images)>();
 
 foreach (var mood in new[] { "ready", "touch", "missing", "asleep" })
 {
-    // The dark outline disappears on a dark taskbar, so there is a light edge around it.
-    var images = small.Select(s => Render(Path.Combine(logos, $"tray-{mood}.svg"), s, edge: 1.25)).ToArray();
+    // The dark outline disappears on a dark taskbar. That looks better than a light line around it.
+    var images = small.Select(s => Render(Path.Combine(logos, $"tray-{mood}.svg"), s)).ToArray();
     Save(Path.Combine(target, $"tray-{mood}.ico"), images);
     preview.Add((mood, images));
 }
-Save(Path.Combine(target, "blimko.ico"), [.. small.Append(256).Select(s => Render(Path.Combine(logos, s < 40 ? "tray-ready.svg" : "blimko-icon.svg"), s, s < 40 ? 1.25 : 0))]);
+Save(Path.Combine(target, "blimko.ico"), [.. small.Append(256).Select(s => Render(Path.Combine(logos, s < 40 ? "tray-ready.svg" : "blimko-icon.svg"), s))]);
 
 if (args.Length > 2) Preview(args[2]);
 
-static BitmapSource Render(string svg, int size, double edge)
+static BitmapSource Render(string svg, int size)
 {
-    var (drawing, box) = SvgDrawing.Read(File.ReadAllText(svg), edge);
-    box.Inflate(edge > 0 ? 0.75 : 0, edge > 0 ? 0.75 : 0);
+    var (drawing, box) = SvgDrawing.Read(File.ReadAllText(svg));
     var visual = new DrawingVisual();
     using (var dc = visual.RenderOpen())
     {

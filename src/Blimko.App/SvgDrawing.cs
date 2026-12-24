@@ -8,8 +8,7 @@ namespace Blimko.App;
 /// <summary>Draws the simple SVG files in assets/logo: rect, circle, ellipse, path and groups that pass on their style.</summary>
 public static class SvgDrawing
 {
-    /// <param name="edge">Draws a light line of this width around the whole figure, for dark backgrounds.</param>
-    public static (DrawingGroup Drawing, Rect ViewBox) Read(string svg, double edge = 0)
+    public static (DrawingGroup Drawing, Rect ViewBox) Read(string svg)
     {
         var root = XElement.Parse(svg);
         var v = root.Attribute("viewBox")!.Value.Split(' ').Select(Number).ToArray();
@@ -17,15 +16,14 @@ public static class SvgDrawing
         var group = new DrawingGroup();
         // Keeps the size the same for all faces, whatever they contain.
         group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(box)));
-        if (edge > 0) Add(group, root, new(), edge);
-        Add(group, root, new(), 0);
+        Add(group, root, new());
         group.Freeze();
         return (group, box);
     }
 
     private sealed record Style(string? Fill = "#000", string? Stroke = null, double Width = 1, bool Round = false);
 
-    private static void Add(DrawingGroup group, XElement parent, Style inherited, double edge)
+    private static void Add(DrawingGroup group, XElement parent, Style inherited)
     {
         foreach (var e in parent.Elements())
         {
@@ -44,15 +42,10 @@ public static class SvgDrawing
                 "g" => null,
                 _ => throw new NotSupportedException(e.Name.LocalName),
             };
-            if (shape is null) { Add(group, e, style, edge); continue; }
+            if (shape is null) { Add(group, e, style); continue; }
 
             var pen = style.Stroke is null or "none" ? null : Pen(Brush(style.Stroke), style.Width, style.Round);
             var fill = style.Fill is null or "none" ? null : Brush(style.Fill);
-            if (edge > 0)
-            {
-                pen = Pen(Brushes.White, (pen?.Thickness ?? 0) + 2 * edge, true);
-                fill = fill is null ? null : Brushes.White;
-            }
             group.Children.Add(new GeometryDrawing(fill, pen, shape));
         }
     }

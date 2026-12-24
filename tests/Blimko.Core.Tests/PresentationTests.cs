@@ -47,27 +47,60 @@ public class PresentationTests
         var rows = View(new() { Agent = AgentState.NotRunning }, "Debian").Rows;
         Assert.Equal(["YubiKey", "GPG agent", "Windows SSH", "Debian"], rows.Select(r => r.Name));
         Assert.Equal([true, true, false, false], rows.Select(r => r.Bad));
+        Assert.Equal([false, false, false, true], rows.Select(r => r.Wsl));
+        Assert.Equal("Debian (WSL)", rows[3].FullName);
     }
 
     private static EntryView Line(ActivityEntry e) => EntryView.From(e, e.Time);
     private static readonly ActivityEntry Login = new(EntryKind.Login, DateTimeOffset.UnixEpoch) { Program = "Git", StartedBy = "VS Code", User = "git", Server = "github.com" };
 
     [Fact]
-    public void Login_names_program_user_and_server()
+    public void Entry_says_first_what_happened_and_then_who_did_it()
     {
-        Assert.Equal("Git signed in to github.com", Line(Login).Title);
-        Assert.Equal("Windows, started by VS Code, as user git", Line(Login).Detail);
+        Assert.Equal("Signed in to github.com", Line(Login).Title);
+        Assert.Equal("Git, started by VS Code · Windows", Line(Login).Detail); // the user git is the same for every Git server
+        Assert.Equal("ssh · Debian (WSL) · as user deploy", Line(Login with { Program = "ssh", StartedBy = null, System = "Debian", User = "deploy" }).Detail);
+        Assert.Equal("Signed a file", Line(Login with { Kind = EntryKind.FileSignature }).Title);
+        Assert.Equal("gpg-agent was restarted", Line(new(EntryKind.Repair, DateTimeOffset.UnixEpoch) { Detail = "gpg-agent was restarted" }).Detail);
+    }
+
+    [Fact]
+    public void Failed_entry_begins_with_the_reason()
+    {
+        var e = Line(Login with { Result = EntryResult.Failed, Detail = "The YubiKey was not found" });
+        Assert.Equal("Could not sign in to github.com", e.Title);
+        Assert.StartsWith("The YubiKey was not found · Git", e.Detail);
+        Assert.True(e.Bad);
     }
 
     [Fact]
     public void Unknown_parts_are_said()
     {
+        Assert.Equal("Signed in", Line(Login with { Server = null }).Title);
         Assert.Contains("server unknown", Line(Login with { Server = null }).Detail);
-        Assert.StartsWith("An unknown program", Line(Login with { Program = null }).Title);
+        Assert.StartsWith("Unknown program", Line(Login with { Program = null }).Detail);
         Assert.Contains("SHA256:abc", Line(Login with { Server = "SHA256:abc" }).Detail);
-        Assert.Equal("ssh in Debian signed in", Line(new(EntryKind.Login, default) { Program = "ssh", System = "Debian", Time = DateTimeOffset.UnixEpoch }).Title);
-        Assert.Equal("gpg-agent was restarted", Line(new(EntryKind.Repair, DateTimeOffset.UnixEpoch) { Detail = "gpg-agent was restarted" }).Detail);
-        Assert.Equal("Git signed a file", Line(Login with { Kind = EntryKind.FileSignature }).Title);
+    }
+
+    [Fact]
+    public void Waiting_text_says_that_a_system_is_wsl() =>
+        Assert.StartsWith("ssh in Debian (WSL) wants to", View(Ready with { Waiting = Waiting with { Program = "ssh", System = "Debian" } }).Text);
+
+    [Fact]
+    public void Entry_has_the_icon_of_the_wsl_system_or_the_program_or_a_face()
+    {
+        Assert.Equal(@"C:\x\Code.exe", Line(Login with { ProgramFile = @"C:\x\Code.exe" }).Icon.File);
+        Assert.Equal("Debian", Line(Login with { System = "Debian" }).Icon.System);
+        Assert.Equal("missing", Line(new(EntryKind.KeyRemoved, DateTimeOffset.UnixEpoch)).Icon.Face);
+        Assert.Equal("Debian", View(Ready, "Debian").Rows[^1].Icon.System);
+    }
+
+    [Fact]
+    public void Days_have_names()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        string Day(int ago) => EntryView.From(Login with { Time = now.AddDays(-ago) }, now).Day;
+        Assert.Equal(["Today", "Yesterday", "Tuesday, 22 December", "Wednesday, 24 December 2025"], new[] { 0, 1, 2, 365 }.Select(Day));
     }
 }
 
