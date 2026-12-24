@@ -9,17 +9,15 @@ public class PromptTextTests
     private static Prompt Pin(string? description = Card, string? error = null, string label = "PIN") => new() { Description = description, Error = error, Label = label };
 
     [Fact]
-    public void One_request_that_must_be_it_is_named()
+    public void One_request_that_must_be_it_is_described_with_facts()
     {
-        var t = PromptText.From(Pin(), [Git], others: false);
-        Assert.Equal(("Git wants to sign in to github.com", "Windows", null, null), (t.Heading, t.Reason, t.GnuPg, t.Error));
-        Assert.Equal(("PIN of your YubiKey", null), (t.Label, t.Warning));
-        t = PromptText.From(Pin(), [Ssh], others: false);
-        Assert.Equal(("ssh wants to sign in to example.com", "Debian (WSL), as user deploy"), (t.Heading, t.Reason));
-        t = PromptText.From(Pin(), [Git with { FileSignature = true, User = null, Server = null }], others: false);
-        Assert.Equal(("Git wants to sign a file", "Windows"), (t.Heading, t.Reason));
-        t = PromptText.From(Pin("Bitte entsperren Sie die Karte"), [Git], others: false);
-        Assert.Equal(("Git wants to sign in to github.com", "Bitte entsperren Sie die Karte"), (t.Heading, t.GnuPg));
+        var t = PromptText.From(Pin(), [Git with { StartedBy = "GitKraken" }], others: false);
+        Assert.Equal(("PIN required", "", null, null, null), (t.Heading, t.Reason, t.GnuPg, t.Error, t.Warning));
+        Assert.Equal([("Program", "GitKraken (Git)"), ("Protocol", "SSH"), ("Server", "github.com"), ("User", "git")], t.Facts);
+        Assert.Equal([("Program", "ssh"), ("System", "Debian (WSL)"), ("Protocol", "SSH"), ("Server", "example.com"), ("User", "deploy")], PromptText.From(Pin(), [Ssh], others: false).Facts);
+        Assert.Equal([("Program", "Git"), ("Protocol", "SSH signature")], PromptText.From(Pin(), [Git with { FileSignature = true, User = null, Server = null }], others: false).Facts);
+        Assert.Equal([("Program", "Unknown"), ("Protocol", "SSH"), ("Server", "Not in known_hosts")], PromptText.From(Pin(), [new(1, false, null, null, null, "SHA256:abc")], others: false).Facts);
+        Assert.Equal("Bitte entsperren Sie die Karte", PromptText.From(Pin("Bitte entsperren Sie die Karte"), [Git], others: false).GnuPg);
     }
 
     [Fact]
@@ -34,12 +32,11 @@ public class PromptTextTests
     }
 
     [Fact]
-    public void Another_user_of_GnuPG_makes_the_reason_uncertain()
+    public void Another_user_of_GnuPG_makes_the_facts_uncertain()
     {
         var t = PromptText.From(Pin(), [Git], others: true);
-        Assert.Equal("Your PIN is needed", t.Heading);
-        Assert.Equal("Maybe: Git wants to sign in to github.com", t.Reason);
-        Assert.Equal(Card, t.GnuPg);
+        Assert.Equal(("PIN required", "Not certain", Card), (t.Heading, t.Reason, t.GnuPg));
+        Assert.Contains(("Server", "github.com"), t.Facts);
     }
 
     /// <summary>gpg-agent's text says for itself that these are not SSH logins.</summary>
@@ -51,34 +48,34 @@ public class PromptTextTests
     public void Other_kinds_of_use_never_name_a_program(string description, string label)
     {
         var t = PromptText.From(Pin(description, label: label), [Git], others: false);
-        Assert.DoesNotContain("Git", t.Heading + t.Reason);
-        Assert.Equal("Asked by GnuPG", t.Reason);
-        Assert.Equal(description, t.GnuPg);
+        Assert.Equal([("Program", "GnuPG")], t.Facts);
+        Assert.Equal(((label == "PIN" ? "PIN" : label.TrimEnd(':')) + " required", "", description), (t.Heading, t.Reason, t.GnuPg));
     }
 
     [Fact]
     public void Several_requests_are_listed_and_none_is_certain()
     {
         var t = PromptText.From(Pin(), [Git, Ssh], others: false);
-        Assert.Equal("Your PIN is needed", t.Heading);
-        Assert.Equal("One of these:\n\u2022 Git wants to sign in to github.com\n\u2022 ssh in Debian (WSL) wants to sign in to example.com", t.Reason);
-        Assert.Equal(6, PromptText.From(Pin(), [.. Enumerable.Repeat(Git, 9)], false).Reason.Split('\n').Length);
+        Assert.Equal(("PIN required", "One of these"), (t.Heading, t.Reason));
+        Assert.Equal([("Git", "github.com"), ("ssh", "example.com, Debian (WSL)")], t.Facts);
+        t = PromptText.From(Pin(), [.. Enumerable.Repeat(Git, 9)], false);
+        Assert.Equal((5, ("", "\u2026")), (t.Facts.Length, t.Facts[^1]));
     }
 
     [Fact]
     public void Without_a_request_or_a_bridge_gpg_agents_text_is_shown()
     {
-        Assert.Equal(("Your PIN is needed", "Asked by GnuPG", Card), Of(PromptText.From(Pin(), [], false)));
-        Assert.Equal(("Your PIN is needed", "Unknown program", Card), Of(PromptText.From(Pin(), null, false)));
-        Assert.Equal("Asked by GnuPG", PromptText.From(Pin(null), [], false).Reason);
-        static (string, string, string?) Of(PromptText t) => (t.Heading, t.Reason, t.GnuPg);
+        var t = PromptText.From(Pin(), [], false);
+        Assert.Equal(("PIN required", "", Card), (t.Heading, t.Reason, t.GnuPg));
+        Assert.Equal([("Program", "GnuPG")], t.Facts);
+        Assert.Equal([("Program", "Unknown")], PromptText.From(Pin(), null, false).Facts);
     }
 
     [Fact]
     public void Questions_and_messages_have_no_field()
     {
         var t = PromptText.From(new() { Kind = PromptKind.Confirm, Description = "Really?" }, [Git], false);
-        Assert.Equal(("GnuPG has a question", "", "Really?", null), (t.Heading, t.Reason, t.GnuPg, t.Label));
+        Assert.Equal(("Question from GnuPG", "", "Really?", null), (t.Heading, t.Reason, t.GnuPg, t.Label));
     }
 
     [Fact]

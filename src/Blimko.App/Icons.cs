@@ -22,7 +22,7 @@ internal static class Icons
             ImageSource? image = null;
             try
             {
-                image = icon.Face is { } face ? Face(face) : icon.System is { } system ? PictureFiles.OfSystem(system, light) is { } logo ? Load(logo) : null : icon.File is { } file ? OfProgram(file) : null;
+                image = icon.Face is { } face ? Face(face) : icon.System is { } system ? PictureFiles.OfSystem(system, light) is { } logo ? Load(logo) : null : icon.File is { } program && PictureFiles.OfProgram(program) is { } file ? OfProgram(file) : null;
                 image?.Freeze();
             }
             catch (Exception) { } // a broken picture must not break the page; there is a symbol instead
@@ -38,7 +38,6 @@ internal static class Icons
 
     private static BitmapSource? OfProgram(string file)
     {
-        if (!PictureFiles.IsProgram(file)) return null;
         using var icon = System.Drawing.Icon.ExtractIcon(file, 0, 48);
         return icon is null ? null : Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
     }

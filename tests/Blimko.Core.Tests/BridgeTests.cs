@@ -288,13 +288,16 @@ public class BridgeTests
         var pin = new Prompt { Description = "Please unlock the card", Label = "PIN" };
 
         Assert.Equal(PromptResult.Cancelled, window.Ask(pin, default).Result);
-        Assert.Contains(" wants to sign in ", seen!.Heading);
+        Assert.Contains(("Protocol", "SSH"), seen!.Facts);
+        Assert.Equal("", seen.Reason);
+        Assert.NotNull(seen.Icon);
         window.WaitUntilReported();
         await b.State(s => s.Waiting is { Pin: false });
 
         others = true; // cannot be found out, so nothing is certain
         window.Ask(pin, default);
-        Assert.Equal("Your PIN is needed", seen.Heading);
+        Assert.Equal("Not certain", seen.Reason);
+        Assert.Null(seen.Icon);
 
         fails = true; // a failed window is reported as closed too
         Assert.Throws<InvalidOperationException>(() => window.Ask(pin, default));

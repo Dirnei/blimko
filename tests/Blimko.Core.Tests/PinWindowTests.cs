@@ -193,7 +193,7 @@ public unsafe partial class PinWindowTests
     public static TheoryData<string, bool, int> Looks => new()
     {
         { "git", false, 96 }, { "git", true, 96 }, { "wrong", false, 144 }, { "wrong", true, 144 }, { "unknown", false, 96 }, { "unknown", true, 192 },
-        { "several", false, 96 }, { "several", true, 96 }, { "unsure", false, 96 }, { "question", false, 96 },
+        { "several", false, 96 }, { "several", true, 96 }, { "unsure", false, 96 }, { "question", false, 96 }, { "ssh", false, 96 }, { "ssh", true, 96 }, { "plaingit", false, 96 },
     };
 
     /// <summary>With BLIMKO_PIN_PICTURES set to a folder, the pictures are kept there.</summary>
@@ -201,11 +201,13 @@ public unsafe partial class PinWindowTests
     [MemberData(nameof(Looks))]
     public void Both_themes_are_drawn(string name, bool dark, int dpi)
     {
-        WaitingRequest git = new(1, false, "Git", null, "git", "github.com", false) { ProgramFile = Explorer }, ssh = new(2, false, "ssh", "Debian", "deploy", "example.com", false);
+        WaitingRequest git = new(1, false, "Git", null, "git", "github.com", false) { ProgramFile = Explorer, StartedBy = "GitKraken" }, ssh = new(2, false, "ssh", "Debian", "deploy", "example.com", false);
         var text = name switch
         {
             "git" => PromptText.From(Card, [git], false),
             "wrong" => PromptText.From(Card with { Description = "Please unlock the card\nRemaining attempts: 2", Error = "Bad PIN" }, [ssh], false),
+            "ssh" => PromptText.From(Card, [ssh with { System = null }], false),
+            "plaingit" => PromptText.From(Card, [git with { StartedBy = null, ProgramFile = @"C:\Program Files\Git\cmd\git.exe" }], false),
             "several" => PromptText.From(Card, [git, ssh], false),
             "unsure" => PromptText.From(Card, [git], true),
             "question" => PromptText.From(new() { Kind = PromptKind.Confirm, Description = "Do you really want to delete this invented key?" }, [], false),
@@ -240,6 +242,15 @@ public unsafe partial class PinWindowTests
 
         (byte[] Pixels, int Width, int Height) Look(string? file) =>
             Picture(Card, PromptText.From(Card, [new(1, false, "Git", null, "git", "github.com") { ProgramFile = file }], false), dark: false, dpi, fill: true);
+    }
+
+    [Fact]
+    public void Program_without_an_icon_gets_a_symbol()
+    {
+        var text = PromptText.From(Card, [new(1, false, "ssh", null, "git", "github.com")], false);
+        var with = Picture(Card, text, dark: false, 96, fill: true);
+        var without = Picture(Card, text with { Icon = null }, dark: false, 96, fill: true);
+        Assert.InRange(Enumerable.Range(0, with.Width * with.Height).Count(i => BitConverter.ToInt32(with.Pixels, i * 4) != BitConverter.ToInt32(without.Pixels, i * 4)), 300, 1600);
     }
 
     private static (byte[] Pixels, int Width, int Height) Picture(Prompt prompt, PromptText text, bool dark, int dpi, bool fill)

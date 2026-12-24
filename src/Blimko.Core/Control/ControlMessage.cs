@@ -9,6 +9,8 @@ public sealed record WaitingRequest(long Id, bool Pin, string? Program, string? 
 {
     /// <summary>The program whose icon is shown, for example GitKraken when it started Git.</summary>
     public string? ProgramFile { get; init; }
+    /// <summary>The program that started Program, for example GitKraken.</summary>
+    public string? StartedBy { get; init; }
 }
 
 public sealed record BridgeState

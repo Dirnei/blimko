@@ -9,7 +9,19 @@ namespace Blimko.Core.Windows;
 public static partial class PictureFiles
 {
     /// <summary>Only files on a drive, because looking for one in the network can take long.</summary>
-    public static bool IsProgram(string file) => file is [_, ':', '\\', ..] && File.Exists(file);
+    private static bool IsProgram(string file) => file is [_, ':', '\\', ..] && File.Exists(file);
+
+    /// <summary>The file that has the icon of a program, or null. git.exe has none, but its installer brings one.</summary>
+    public static string? OfProgram(string program)
+    {
+        if (!IsProgram(program)) return null;
+        if (!Path.GetFileName(program).Equals("git.exe", StringComparison.OrdinalIgnoreCase)) return program;
+        var folder = Path.GetDirectoryName(program);
+        for (var i = 0; i < 4 && folder is not null; i++, folder = Path.GetDirectoryName(folder))
+            foreach (var part in new[] { "", "mingw64", "clangarm64" })
+                if (Path.Combine(folder, part, "share", "git", "git-for-windows.ico") is var icon && File.Exists(icon)) return icon;
+        return program;
+    }
 
     /// <summary>The Store logo of a WSL system (.png) or its icon (.ico), or null.</summary>
     public static string? OfSystem(string system, bool light)

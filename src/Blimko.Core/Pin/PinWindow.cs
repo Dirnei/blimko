@@ -36,7 +36,7 @@ internal sealed record PinColors(uint Ink, uint Window, uint Soft, uint Mute, ui
 /// <param name="icon">An .ico file for the title bar.</param>
 public sealed unsafe class PinWindow(byte[] face, byte[] icon)
 {
-    private const int OkId = 1, CancelId = 2, NotOkId = 3, Field = 10, HeadingId = 11, ReasonId = 12, GnuPgId = 13, ErrorId = 14, LabelId = 15, WarningId = 16;
+    private const int OkId = 1, CancelId = 2, NotOkId = 3, Field = 10, HeadingId = 11, ReasonId = 12, GnuPgId = 13, ErrorId = 14, LabelId = 15, WarningId = 16, FactId = 100 /* names even, values odd */;
     private const int MaxPin = 255;
     private const uint Wrap = 0x10 | 0x800 /* no prefix */, Style = 0x80C80000 /* popup, caption, system menu */;
 
@@ -52,7 +52,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
     private IconRef? _who;
     private nint _window, _windowBrush, _softBrush, _face, _icon, _whoIcon, _bold, _body;
     private Rect _faceArea, _whoArea, _boxArea, _fieldArea;
-    private int _dpi = 96;
+    private int _dpi = 96, _facts;
 
     /// <summary>For tests and the self-test: far outside the screen, without focus and without a taskbar button.</summary>
     public bool Hidden { get; init; }
@@ -122,6 +122,12 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         // A screen reader takes the name of the field from the text created before it.
         AddText(HeadingId, text.Heading);
         AddText(ReasonId, text.Reason);
+        for (var i = 0; i < text.Facts.Length; i++)
+        {
+            AddText(FactId + 2 * i, text.Facts[i].Name);
+            AddText(FactId + 2 * i + 1, text.Facts[i].Value);
+        }
+        _facts = text.Facts.Length;
         AddText(GnuPgId, text.GnuPg);
         AddText(ErrorId, text.Error);
         AddText(LabelId, text.Label);
@@ -188,15 +194,34 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         var dc = GetDC(_window);
         try
         {
-            // The picture on the left, the heading and the reason beside it, both centred.
-            int left = side + Px(76 + 16), textWidth = width - side - left;
+            // The picture on the left, the heading and the facts beside it, both centred.
+            int left = side + Px(76 + 18), textWidth = width - side - left;
             int h1 = Measure(dc, HeadingId, heading, textWidth), h2 = Measure(dc, ReasonId, _body, textWidth), gap = h2 > 0 ? Px(4) : 0;
-            var head = Math.Max(Px(76), h1 + gap + h2);
+            var names = 0;
+            for (var i = 0; i < _facts; i++) names = Math.Max(names, Measure(dc, FactId + 2 * i, _body, 0));
+            names = Math.Min(names, textWidth / 2);
+            int valueLeft = names > 0 ? names + Px(14) : 0, factsHeight = 0;
+            var heights = new int[_facts];
+            for (var i = 0; i < _facts; i++)
+            {
+                heights[i] = Math.Max(Measure(dc, FactId + 2 * i, _body, Math.Max(names, 1)), Measure(dc, FactId + 2 * i + 1, _body, textWidth - valueLeft));
+                factsHeight += Px(i == 0 ? 8 : 3) + heights[i];
+            }
+            var textHeight = h1 + gap + h2 + factsHeight;
+            var head = Math.Max(Px(76), textHeight);
             _faceArea = new(side, y + (head - Px(76)) / 2, Px(76), Px(76));
             _whoArea = new(_faceArea.Right - Px(32), _faceArea.Bottom - Px(33), Px(40), Px(40)); // on the corner of the picture
-            var top = y + (head - h1 - gap - h2) / 2;
+            var top = y + (head - textHeight) / 2;
             Place(HeadingId, left, top, textWidth, h1);
             Place(ReasonId, left, top + h1 + gap, textWidth, h2);
+            top += h1 + gap + h2;
+            for (var i = 0; i < _facts; i++)
+            {
+                top += Px(i == 0 ? 8 : 3);
+                Place(FactId + 2 * i, left, top, names, heights[i]);
+                Place(FactId + 2 * i + 1, left + valueLeft, top, textWidth - valueLeft, heights[i]);
+                top += heights[i];
+            }
             y += head;
 
             void Text(int id, nint font, double space)
@@ -218,10 +243,10 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
                 y += _boxArea.Height;
             }
             Text(ErrorId, _bold, 16);
-            Text(LabelId, _bold, _controls.ContainsKey(ErrorId) ? 8 : 18);
             if (_controls.ContainsKey(Field))
             {
-                y += Px(6);
+                y += Px(_controls.ContainsKey(ErrorId) ? 8 : 20);
+                Place(LabelId, side, y, 0, 0); // only for a screen reader, because the heading says the same
                 _fieldArea = new(side, y, inner, Px(46));
                 SendMessageW(FieldWindow, WmSetFont, field, 0);
                 Place(Field, side + Px(14), y + Px(9), inner - Px(28), Px(28));
@@ -348,7 +373,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
             }
             nint found = 0;
             uint id;
-            return who.File is { } program && PictureFiles.IsProgram(program) && PrivateExtractIconsW(program, 0, size, size, &found, &id, 1, 0) == 1 ? found : 0;
+            return who.File is { } asks && PictureFiles.OfProgram(asks) is { } program && PrivateExtractIconsW(program, 0, size, size, &found, &id, 1, 0) == 1 ? found : 0;
         });
         try { return loading.Wait(150) ? loading.Result : 0; }
         catch (AggregateException) { return 0; }
@@ -415,7 +440,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
             case WmControlColorStatic:
                 var id = IdOf(l);
                 return id == GnuPgId ? Color(w, _colors.Ink, _colors.Soft, _softBrush)
-                    : Color(w, id switch { ErrorId => _colors.Bad, ReasonId or WarningId => _colors.Mute, _ => _colors.Ink }, _colors.Window, _windowBrush);
+                    : Color(w, id switch { ErrorId => _colors.Bad, ReasonId or WarningId => _colors.Mute, >= FactId when id % 2 == 0 => _colors.Mute, _ => _colors.Ink }, _colors.Window, _windowBrush);
             case WmDrawItem:
                 DrawButton((DrawItem*)l);
                 return 1;
@@ -457,12 +482,12 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         GetClientRect(_window, &all);
         FillRect(dc, &all, _windowBrush);
         DrawIconEx(dc, _faceArea.Left, _faceArea.Top, _face, _faceArea.Width, _faceArea.Height, 0, 0, 3);
-        if (_whoIcon != 0) DrawWho(dc);
+        if (_who is not null) DrawWho(dc);
         if (_boxArea.Width > 0) Round(dc, _boxArea, _colors.Soft, _colors.Soft);
         if (_controls.ContainsKey(Field)) Round(dc, _fieldArea, _colors.Window, _colors.Accent);
     }
 
-    /// <summary>The icon on a plate, drawn over Blimko's picture. As in <see cref="Round"/>, large first and then made smaller.</summary>
+    /// <summary>The icon, or a symbol when the program has none, on a plate, drawn over Blimko's picture. As in <see cref="Round"/>, large first and then made smaller.</summary>
     private void DrawWho(nint dc)
     {
         const int More = 4;
@@ -473,7 +498,18 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         SetStretchBltMode(memory, 3);
         StretchBlt(memory, 0, 0, width, height, dc, r.Left, r.Top, r.Width, r.Height, 0xCC0020);
         RoundRect(memory, 0, 0, width, height, Px(28) * More, Px(28) * More);
-        DrawIconEx(memory, edge, edge, _whoIcon, width - 2 * edge, height - 2 * edge, 0, 0, 3);
+        if (_whoIcon != 0) DrawIconEx(memory, edge, edge, _whoIcon, width - 2 * edge, height - 2 * edge, 0, 0, 3);
+        else
+        {
+            var font = CreateFontW(-Px(26) * More, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe MDL2 Assets"); // part of Windows 10 and 11
+            var oldFont = SelectObject(memory, font);
+            SetBkMode(memory, 1);
+            SetTextColor(memory, _colors.Ink);
+            var all = new Rect(0, 0, width, height);
+            DrawTextW(memory, "\uE756", -1, &all, 0x1 | 0x4 | 0x20); // a terminal, centred
+            SelectObject(memory, oldFont);
+            DeleteObject(font);
+        }
         SetStretchBltMode(dc, 4);
         SetBrushOrgEx(dc, 0, 0, 0);
         StretchBlt(dc, r.Left, r.Top, r.Width, r.Height, memory, 0, 0, width, height, 0xCC0020);

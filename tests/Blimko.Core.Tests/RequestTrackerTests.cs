@@ -20,8 +20,9 @@ public class RequestTrackerTests
     public void Entry_keeps_the_program_file()
     {
         var t = new RequestTracker(new Clock(), new Pins());
-        var r = t.Begin(new(SignKind.Login), new("Git", null, null, null, null) { ProgramFile = @"C:\git.exe" });
-        Assert.Equal(@"C:\git.exe", Assert.Single(t.Open()).ProgramFile);
+        var r = t.Begin(new(SignKind.Login), new("Git", "GitKraken", null, null, null) { ProgramFile = @"C:\git.exe" });
+        var open = Assert.Single(t.Open());
+        Assert.Equal((@"C:\git.exe", "GitKraken"), (open.ProgramFile, open.StartedBy));
         Assert.Equal(@"C:\git.exe", t.End(r, true).ProgramFile);
     }
 
