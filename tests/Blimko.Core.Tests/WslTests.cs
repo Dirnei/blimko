@@ -120,6 +120,40 @@ public class WslTests
     }
 
     [WslFact, MemberData(nameof(Systems))]
+    public async Task Works_when_the_home_folder_is_a_link(string system)
+    {
+        await using var s = new Setup(system);
+        s.Sh("mkdir ~/real; ln -s ~/real ~/link");
+        var linked = new WslSetup(s.Bridge.Instance, new WslHost(s.Home + "/link"));
+        Assert.True(linked.SwitchOn(system).Ok);
+        Assert.Contains("blimko", new WslHost(s.Home + "/link").Run(system, "env -u SSH_AUTH_SOCK bash --rcfile ~/.bashrc -ic 'echo $SSH_AUTH_SOCK' 2>&1").Output);
+        linked.SwitchOff(system);
+    }
+
+    [WslFact, MemberData(nameof(Systems))]
+    public async Task Failed_switch_on_leaves_nothing_behind(string system)
+    {
+        await using var s = new Setup(system);
+        // As with home-manager: a link into a folder that cannot be written.
+        s.Sh("echo x > ~/.bashrc; mkdir ~/ro; echo z > ~/ro/zshrc; ln -s ~/ro/zshrc ~/.zshrc; chmod 400 ~/ro/zshrc; chmod 500 ~/ro");
+        try
+        {
+            Assert.False(s.Wsl.SwitchOn(system).Ok);
+            s.Sh($"[ \"$(cat ~/.bashrc)\" = x ] && [ ! -e {s.Folder} ]");
+        }
+        finally { s.Sh("chmod 700 ~/ro"); }
+    }
+
+    [WslFact, MemberData(nameof(Systems))]
+    public async Task Linked_shell_file_stays_a_link(string system)
+    {
+        await using var s = new Setup(system);
+        s.Sh("mkdir ~/dot; echo x > ~/dot/bashrc; chmod 640 ~/dot/bashrc; ln -s dot/bashrc ~/.bashrc");
+        Assert.True(s.Wsl.SwitchOn(system).Ok);
+        s.Sh("[ -L ~/.bashrc ] && grep -q blimko ~/dot/bashrc && [ $(stat -c %a ~/dot/bashrc) = 640 ] && [ $(ls -A ~/dot | wc -l) = 1 ]");
+    }
+
+    [WslFact, MemberData(nameof(Systems))]
     public async Task Missing_shell_file_is_created_and_removed_again(string system)
     {
         await using var s = new Setup(system);

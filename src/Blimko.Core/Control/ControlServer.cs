@@ -13,11 +13,16 @@ public sealed class ControlServer(string pipeName, Func<ControlMessage[]> greeti
     private readonly Lock _publishing = new();
 
     /// <summary>Sends a message to all connected clients.</summary>
-    public void Publish(ControlMessage message)
+    public void Publish(ControlMessage message) => Publish(() => message);
+
+    /// <summary>Makes a change and sends it. A client that connects meanwhile gets the change once: either in its greeting or as a message.</summary>
+    public void Publish(Func<ControlMessage> change)
     {
         lock (_publishing)
-            foreach (var c in _clients.Keys)
-                c.Writer.TryWrite(message);
+        {
+            var message = change();
+            foreach (var c in _clients.Keys) c.Writer.TryWrite(message);
+        }
     }
 
     public async Task RunAsync(CancellationToken ct)

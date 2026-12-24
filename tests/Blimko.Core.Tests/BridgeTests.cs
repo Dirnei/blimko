@@ -57,7 +57,8 @@ public sealed class TestBridge : IAsyncDisposable, IAgentWindow, IGnuPg, IPinWin
     public bool LaunchWorks = true;
     public int Restarts;
     void IGnuPg.LaunchAgent() => AgentRuns |= LaunchWorks;
-    void IGnuPg.RestartAgent() { Interlocked.Increment(ref Restarts); AgentRuns = LaunchWorks; }
+    public Action OnRestart = () => { };
+    void IGnuPg.RestartAgent() { OnRestart(); Interlocked.Increment(ref Restarts); AgentRuns = LaunchWorks; }
     void IGnuPg.RestartScdaemon() { }
     bool IGnuPg.CardPresent() => CardOk;
     bool IGnuPg.WaitForAgent(TimeSpan t) => AgentRuns;

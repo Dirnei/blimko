@@ -52,13 +52,27 @@ public sealed class WslSetup(Instance instance, IWslHost host)
         try { helper = File.ReadAllBytes(instance.WslHelper); }
         catch (IOException) { return new(false, $"{instance.WslHelper} is missing. Install Blimko again.", []); }
 
+        var isNew = !host.Run(system, $"[ -e \"{Folder}/relay\" ]").Ok;
         var r = host.Run(system, $"umask 077 && mkdir -p \"{Folder}\" && cat > \"{Folder}/blimko-wsl.new\" && chmod 700 \"{Folder}/blimko-wsl.new\" && mv -f \"{Folder}/blimko-wsl.new\" \"{Folder}/blimko-wsl\"", helper);
-        if (!r.Ok) return new(false, "The helper could not be copied. " + r.Output, []);
+        if (!r.Ok)
+        {
+            Undo();
+            return new(false, "The helper could not be copied. " + r.Output, []);
+        }
 
         r = host.Run(system, $"\"{Folder}/blimko-wsl\" install '{instance.CliExe.Replace("'", "'\\''")}' {instance.Arguments}");
         if (!r.Ok)
+        {
+            Undo();
             return new(false, r.ExitCode is 126 or 127 ? "Blimko's helper does not run on this system. It needs a 64-bit Linux with glibc 2.31 or later." : "Setting it up failed. " + r.Output, []);
+        }
         return new(true, "Open a new shell to use it.", Warnings(r.Output));
+
+        // Nobody would remove it later, because the system does not count as switched on. A failed update stays.
+        void Undo()
+        {
+            if (isNew) host.Run(system, $"\"{Folder}/blimko-wsl\" uninstall; rm -f \"{Folder}/blimko-wsl\" \"{Folder}/blimko-wsl.new\" \"{Folder}/relay\"; rmdir \"{Folder}\"");
+        }
     }
 
     public WslResult SwitchOff(string system)

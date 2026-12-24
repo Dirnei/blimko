@@ -29,7 +29,8 @@ int Install(string windowsPath, string[] relayArguments)
     File.WriteAllLines(relayFile, [path, .. relayArguments]);
     Stop(); // an older version of the helper may still run
 
-    var name = "$HOME" + folder[home.TrimEnd('/').Length..];
+    // Not cut from the path of this program: that one is resolved, and the home folder may be a link.
+    var name = "$HOME/.local/share/" + Path.GetFileName(folder);
     var body = $"""
         # Switch it off in Blimko's settings instead of editing this.
         if [ -x "{name}/blimko-wsl" ]; then
@@ -43,10 +44,36 @@ int Install(string windowsPath, string[] relayArguments)
     {
         var old = File.Exists(file) ? File.ReadAllText(file, Encoding.Latin1) : null;
         var changed = ShellBlock.Add(old, body);
-        if (changed != old) File.WriteAllText(file, changed, Encoding.Latin1);
+        if (changed != old) Replace(file, changed);
     }
     PrintOtherSetup();
     return Start();
+}
+
+// The old content stays until the new one is complete on the disk.
+static void Replace(string file, string content)
+{
+    var target = new FileInfo(file).LinkTarget is null ? file : File.ResolveLinkTarget(file, returnFinalTarget: true)!.FullName; // a link stays a link
+    var fresh = target + ".blimko-new";
+    try
+    {
+        using (var f = new FileStream(fresh, FileMode.Create, FileAccess.Write))
+        {
+            f.Write(Encoding.Latin1.GetBytes(content));
+            f.Flush(flushToDisk: true);
+        }
+        if (File.Exists(target))
+        {
+            using (new FileStream(target, FileMode.Open, FileAccess.Write)) { } // a file the user made read-only stays as it is
+            File.SetUnixFileMode(fresh, File.GetUnixFileMode(target));
+        }
+        File.Move(fresh, target, overwrite: true);
+    }
+    catch
+    {
+        File.Delete(fresh);
+        throw;
+    }
 }
 
 int Uninstall()
@@ -58,7 +85,7 @@ int Uninstall()
         var old = File.ReadAllText(file, Encoding.Latin1);
         var changed = ShellBlock.Remove(old);
         if (changed is null) File.Delete(file);
-        else if (changed != old) File.WriteAllText(file, changed, Encoding.Latin1);
+        else if (changed != old) Replace(file, changed);
     }
     Stop();
     // Only what belongs to Blimko, then the folder if nothing else is in it.
@@ -163,7 +190,7 @@ async Task Pass(Socket client)
     var id = Linux.ClientOf(client);
     if (Relay() is not { } relay) return;
     var info = new ProcessStartInfo(relay[0]) { RedirectStandardInput = true, RedirectStandardOutput = true, WorkingDirectory = Path.GetDirectoryName(relay[0]) };
-    foreach (var a in new[] { "relay", "--system", Environment.GetEnvironmentVariable("WSL_DISTRO_NAME") ?? "WSL", "--program", Linux.ProgramOf(id), "--home", home }.Concat(relay[1..]))
+    foreach (var a in new[] { "relay", "--system", Environment.GetEnvironmentVariable("WSL_DISTRO_NAME") ?? "WSL", "--program", Linux.ProgramOf(id), "--home", home, "--hosts", Linux.HostsOf(id, home) }.Concat(relay[1..]))
         info.ArgumentList.Add(a);
     if (Linux.Interop(id) is { } interop) info.Environment["WSL_INTEROP"] = interop;
 
@@ -236,6 +263,19 @@ internal static partial class Linux
             if (parent is not ("sh" or "dash" or "bash" or "ssh")) break;
         }
         return name;
+    }
+
+    /// <summary>The names ssh was called with. Only these leave the process, because the command line may hold more.</summary>
+    public static string HostsOf(int id, string home)
+    {
+        try
+        {
+            if (Name(id) is not "ssh") return "";
+            var command = string.Join(' ', File.ReadAllText($"/proc/{id}/cmdline").Split('\0').Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
+            var config = Path.Combine(home, ".ssh", "config");
+            return string.Join(',', Blimko.Core.Agent.KnownHosts.HostsFromCommandLine(command, File.Exists(config) ? File.ReadAllLines(config) : []));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
     /// <summary>

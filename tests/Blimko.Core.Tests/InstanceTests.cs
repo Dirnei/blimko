@@ -12,10 +12,18 @@ public class InstanceTests
     }
 
     [Fact]
+    public void Pipes_have_the_name_of_the_windows_user()
+    {
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        Assert.Equal("blimko-ssh-" + me.User, Instance.Default.AgentPipe); // pipe names are shared by all users of the PC
+        Assert.Equal("blimko-control-" + me.User, Instance.Default.ControlPipe);
+    }
+
+    [Fact]
     public void Instance_argument_is_removed_from_the_arguments()
     {
         string[] args = ["status", "--instance", "t1", "--x"];
-        Assert.Equal("blimko-ssh-t1", Instance.FromArgs(ref args).AgentPipe);
+        Assert.StartsWith("blimko-ssh-t1-S-1-", Instance.FromArgs(ref args).AgentPipe);
         Assert.Equal(["status", "--x"], args);
     }
 }

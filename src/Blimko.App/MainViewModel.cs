@@ -10,11 +10,16 @@ using Blimko.Core.Presentation;
 
 namespace Blimko.App;
 
-internal sealed class Command(Func<object?, Task> run) : ICommand
+/// <param name="failed">Shows an error. Without that it would end the app.</param>
+internal sealed class Command(Func<object?, Task> run, Action<string> failed) : ICommand
 {
     public event EventHandler? CanExecuteChanged { add { } remove { } }
     public bool CanExecute(object? parameter) => true;
-    public async void Execute(object? parameter) => await run(parameter);
+    public async void Execute(object? parameter)
+    {
+        try { await run(parameter); }
+        catch (Exception e) { failed(e.Message); }
+    }
 }
 
 internal abstract class Observable : INotifyPropertyChanged
@@ -57,7 +62,10 @@ internal sealed class Switch(string title, string detail, bool on, Func<bool, Ta
         var value = _on;
         Idle = false;
         Detail = "One moment…";
-        var (ok, text) = await change(value);
+        bool ok;
+        string? text;
+        try { (ok, text) = await change(value); }
+        catch (Exception e) { (ok, text) = (false, e.Message); }
         Detail = text ?? _usual;
         if (!ok) { _on = !value; Changed(nameof(On)); }
         Idle = true;
@@ -71,7 +79,7 @@ internal sealed class MainViewModel : Observable
     private readonly TimeProvider _time;
     private Settings _settings;
     private BridgeState? _state;
-    private bool _incompatible;
+    private bool _incompatible, _otherAgent;
     private StatusView _view;
     private int _page;
     private string _message = "";
@@ -83,24 +91,24 @@ internal sealed class MainViewModel : Observable
         (_instance, _backend, _time) = (instance, backend, time ?? TimeProvider.System);
         _settings = Settings.Load(instance);
         _view = StatusView.From(null, _settings.WslSystems);
-        Act = new(p => RunAsync(((ActionButton)p!).Action));
-        OpenLog = new(_ => { _backend.OpenLog(); return Task.CompletedTask; });
+        void Failed(string text) => Message = text;
+        Act = new(p => RunAsync(((ActionButton)p!).Action), Failed);
+        OpenLog = new(_ => { _backend.OpenLog(); return Task.CompletedTask; }, Failed);
         CopyDiagnosis = new(async _ =>
         {
             Message = "Looking at your setup…";
             _backend.Copy(await Task.Run(_backend.DiagnosisAsync));
             Message = "Copied. It contains no server names, users or serial numbers.";
-        });
-        ClearHistory = new(async _ => await _backend.SendAsync(new(ControlMessage.ClearHistory)));
+        }, Failed);
+        ClearHistory = new(async _ => await _backend.SendAsync(new(ControlMessage.ClearHistory)), Failed);
         Switches =
         [
             new("Start with Windows", "Also restarts Blimko if it crashes", _settings.StartWithWindows, on => ChangeAsync(
                 () => _backend.SetAutostart(on), s => s with { StartWithWindows = on })),
             new("Notify me", "When a login fails because the YubiKey is missing or a repair did not help", _settings.Notifications, on => ChangeAsync(
                 () => null, s => s with { Notifications = on })),
-            .. _backend.WslSystems().Union(_settings.WslSystems).Select(w =>
-                new Switch(w, "", _settings.WslSystems.Contains(w), on => SwitchWslAsync(w, on)) { Wsl = true }),
         ];
+        RefreshSystems();
         EntriesByDay = new ListCollectionView(Entries) { GroupDescriptions = { new PropertyGroupDescription(nameof(EntryView.Day)) } };
     }
 
@@ -108,7 +116,7 @@ internal sealed class MainViewModel : Observable
     public Command OpenLog { get; }
     public Command CopyDiagnosis { get; }
     public Command ClearHistory { get; }
-    public Switch[] Switches { get; }
+    public Switch[] Switches { get; private set; }
     public IEnumerable<Switch> WindowsSwitches => Switches.Where(s => !s.Wsl);
     public IEnumerable<Switch> WslSwitches => Switches.Where(s => s.Wsl);
     public bool HasWsl => WslSwitches.Any();
@@ -118,7 +126,7 @@ internal sealed class MainViewModel : Observable
     public bool Notifications => _settings.Notifications;
 
     public StatusView View { get => _view; private set => Set(ref _view, value); }
-    public int Page { get => _page; set { Set(ref _page, value); RefreshDays(); } }
+    public int Page { get => _page; set { Set(ref _page, value); RefreshDays(); RefreshSystems(); } }
     /// <summary>The result of the last action, shown below the buttons.</summary>
     public string Message { get => _message; private set => Set(ref _message, value); }
 
@@ -144,6 +152,20 @@ internal sealed class MainViewModel : Observable
         if (_raw.Count <= History.Limit) return;
         _raw.RemoveAt(0);
         Entries.RemoveAt(Entries.Count - 1);
+    }
+
+    /// <summary>Things that change outside of Blimko: the installed WSL systems and SSH_AUTH_SOCK.</summary>
+    public void RefreshSystems()
+    {
+        _otherAgent = _backend.SshUsesOtherAgent();
+        Refresh();
+        // One that is switched on stays, so that it can be switched off after it was removed.
+        var names = _backend.WslSystems().Union(_settings.WslSystems).ToArray();
+        if (names.SequenceEqual(WslSwitches.Select(s => s.Title))) return;
+        var known = WslSwitches.ToDictionary(s => s.Title);
+        Switches = [.. WindowsSwitches, .. names.Select(w => known.GetValueOrDefault(w)
+            ?? new Switch(w, "", _settings.WslSystems.Contains(w), on => SwitchWslAsync(w, on)) { Wsl = true })];
+        foreach (var changed in new[] { nameof(Switches), nameof(WslSwitches), nameof(HasWsl) }) Changed(changed);
     }
 
     /// <summary>After midnight "Today" is another day, so the list is made again.</summary>
@@ -199,7 +221,7 @@ internal sealed class MainViewModel : Observable
 
     private void Refresh()
     {
-        var view = StatusView.From(_state, _settings.WslSystems, _incompatible);
+        var view = StatusView.From(_state, _settings.WslSystems, _incompatible, _otherAgent);
         // Arrays never compare as equal, so without this every update would rebuild the page and lose the focus.
         if (view with { Rows = View.Rows, Buttons = View.Buttons } == View && view.Rows.SequenceEqual(View.Rows) && view.Buttons.SequenceEqual(View.Buttons)) return;
         View = view;
@@ -223,8 +245,7 @@ internal sealed class MainViewModel : Observable
 
     private async Task SaveAsync(Func<Settings, Settings> change)
     {
-        _settings = change(Settings.Load(_instance)); // the commands may have changed something in the meantime
-        _settings.Save(_instance);
+        _settings = await Task.Run(() => Settings.Update(_instance, change)); // the commands may have changed something in the meantime
         Refresh();
         await _backend.SendAsync(new(ControlMessage.ReloadSettings));
     }

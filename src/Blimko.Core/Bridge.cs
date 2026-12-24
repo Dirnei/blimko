@@ -163,7 +163,7 @@ public sealed class Bridge
         try
         {
             var server = what.ServerKey is not { } key ? null
-                : _parts.SshFiles.ServerName(key, remote is null ? _parts.Processes.Find(processId)?.CommandLine : null, remote) ?? KnownHosts.Fingerprint(key);
+                : _parts.SshFiles.ServerName(key, remote is null ? _parts.Processes.Find(processId)?.CommandLine : null, remote);
             if (remote is not null)
                 return new(remote.Program is "" ? null : remote.Program == "git" ? "Git" : remote.Program, null, remote.System, what.User, server);
             var origin = Origin.Find(_parts.Processes, processId);
@@ -191,8 +191,11 @@ public sealed class Bridge
 
     private void Add(ActivityEntry entry)
     {
-        _history.Add(entry);
-        _control.Publish(new(ControlMessage.Entry) { Entries = [entry] });
+        _control.Publish(() =>
+        {
+            _history.Add(entry);
+            return new(ControlMessage.Entry) { Entries = [entry] };
+        });
     }
 
     private async Task<ControlMessage> HandleAsync(ControlMessage m)
@@ -209,8 +212,11 @@ public sealed class Bridge
                     return m.RequestId is { } id && _requests.Cancel(id) ? done
                         : done with { Ok = false, Text = "The request is not waiting for a PIN any more." };
                 case ControlMessage.ClearHistory:
-                    _history.Clear();
-                    _control.Publish(new(ControlMessage.History) { Entries = [] });
+                    _control.Publish(() =>
+                    {
+                        _history.Clear();
+                        return new(ControlMessage.History) { Entries = [] };
+                    });
                     return done;
                 case ControlMessage.ReloadSettings:
                     var systems = Settings.Load(_instance).WslSystems;
@@ -246,7 +252,9 @@ public sealed class Bridge
             return new()
             {
                 Agent = stuck ? AgentState.NotAnswering : exists ? AgentState.Running : AgentState.NotRunning,
-                KeyPresent = _keyPresent, KeyLastSeen = _keyLastSeen, Waiting = waiting,
+                KeyPresent = _keyPresent, KeyLastSeen = _keyLastSeen,
+                // During its repair a request does not wait for the user, unless a PIN window is open.
+                Waiting = _repairing is not null && waiting is { Pin: false } ? null : waiting,
                 Repairing = _repairing, Problem = _problem, WslSystems = _wslSystems,
             };
         }
@@ -266,7 +274,7 @@ public sealed class Bridge
             if (!state.SameAs(_state))
             {
                 _state = state;
-                _control.Publish(new(ControlMessage.State) { Bridge = state });
+                _control.Publish(new ControlMessage(ControlMessage.State) { Bridge = state });
             }
             // A PIN window has to be noticed within a second. Without requests there is little to see.
             try { await _look.WaitAsync(_requests.Any ? 300 : 1000, _stop.Token).ConfigureAwait(false); }

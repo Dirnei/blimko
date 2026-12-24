@@ -91,7 +91,7 @@ public static partial class Doctor
 
         foreach (var (system, r) in f.Wsl)
         {
-            if (!r.Ok) yield return new($"WSL {system}", Verdict.Problem, r.Message == "" ? "Blimko does not work there." : r.Message, $"Switch {system} off and on again in Blimko's settings.");
+            if (!r.Ok) yield return new($"WSL {system}", Verdict.Problem, r.Message == "" ? "Blimko does not work there." : r.Message, $"Switch {system} off and on again in Blimko's settings.", Private: true);
             else if (r.Warnings.Length > 0)
                 yield return new($"WSL {system}", Verdict.Note, "Another setup for SSH_AUTH_SOCK exists: " + string.Join("; ", r.Warnings), "Remove those lines if you do not need them any more.", Private: true);
             else yield return new($"WSL {system}", Verdict.Good, "Set up.");
@@ -150,7 +150,8 @@ public static partial class DoctorProbe
         var git = Task.Run(GitFacts);
         var home = Task.Run(() => Uri.UnescapeDataString(gnuPg.Run("gpgconf.exe", "--list-dirs", "homedir").Output.Trim()));
         var version = Task.Run(() => ParseVersion(gnuPg.Run("gpgconf.exe", "--version").Output));
-        var keys = await bridge.ConfigureAwait(false) is null ? null : await CountKeysAsync(instance).ConfigureAwait(false);
+        // Without the YubiKey, asking for keys would make the bridge repair gpg-agent.
+        var keys = await bridge.ConfigureAwait(false) is not { KeyPresent: true } ? null : await CountKeysAsync(instance).ConfigureAwait(false);
         var (gitInstalled, gitSsh, ownSsh) = await git.ConfigureAwait(false);
         var conf = Path.Combine(await home.ConfigureAwait(false), "gpg-agent.conf");
 
@@ -196,8 +197,7 @@ public static partial class DoctorProbe
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await using var pipe = new System.IO.Pipes.NamedPipeClientStream(".", instance.AgentPipe, System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous);
-            await pipe.ConnectAsync(2000, timeout.Token).ConfigureAwait(false);
+            await using var pipe = await UserPipe.ConnectAsync(instance.AgentPipe, 2000, timeout.Token).ConfigureAwait(false);
             await pipe.WriteAsync(new byte[] { 0, 0, 0, 1, AgentMessage.RequestIdentities }, timeout.Token).ConfigureAwait(false);
             var reply = await AgentMessage.ReadAsync(pipe, timeout.Token).ConfigureAwait(false);
             return reply is { Length: >= 9 } && reply[4] == AgentMessage.IdentitiesAnswer

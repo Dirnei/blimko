@@ -69,12 +69,24 @@ public sealed class UserRegistry(Instance instance)
     public string? UserAuthSock
     {
         get => Get(instance.EnvironmentKey, AuthSock);
-        set
+        set => SetUserAuthSock(value, expands: false);
+    }
+
+    /// <summary>Whether Windows replaces variables such as %USERPROFILE% in the value.</summary>
+    public bool UserAuthSockExpands
+    {
+        get
         {
-            Set(instance.EnvironmentKey, AuthSock, value);
-            // Tells Explorer, so that newly started programs see the change.
-            if (instance.IsDefault) Native.SendMessageTimeoutW(0xffff, 0x1A, 0, "Environment", 2, 2000, out _);
+            using var k = Registry.CurrentUser.OpenSubKey(instance.EnvironmentKey);
+            return k?.GetValue(AuthSock) is not null && k.GetValueKind(AuthSock) == RegistryValueKind.ExpandString;
         }
+    }
+
+    public void SetUserAuthSock(string? value, bool expands)
+    {
+        Set(instance.EnvironmentKey, AuthSock, value, expands ? RegistryValueKind.ExpandString : RegistryValueKind.String);
+        // Tells Explorer, so that newly started programs see the change.
+        if (instance.IsDefault) Native.SendMessageTimeoutW(0xffff, 0x1A, 0, "Environment", 2, 2000, out _);
     }
 
     /// <summary>The value new programs get.</summary>
@@ -98,11 +110,11 @@ public sealed class UserRegistry(Instance instance)
         return k?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
     }
 
-    private static void Set(string key, string name, string? value)
+    private static void Set(string key, string name, string? value, RegistryValueKind kind = RegistryValueKind.String)
     {
         using var k = Registry.CurrentUser.CreateSubKey(key);
         if (value is null) k.DeleteValue(name, false);
-        else k.SetValue(name, value);
+        else k.SetValue(name, value, kind);
     }
 }
 

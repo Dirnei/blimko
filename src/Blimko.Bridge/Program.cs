@@ -25,6 +25,11 @@ var parts = new BridgeParts(new PageantWindow(), new GnuPg(gnuPgFolder, log.Writ
 Bridge bridge;
 try { bridge = new(instance, parts, log, ReaderWatch.IsKeyPresent()); }
 catch (AlreadyRunningException) { return 0; }
+catch (ForeignPipeException e)
+{
+    log.Write(e.Message);
+    return 1;
+}
 
 var marker = new RunMarker(Path.Combine(instance.DataFolder, "running"));
 log.Write($"started, version {Log.Version}, GnuPG in {gnuPgFolder ?? "(not found)"}{(marker.Begin(session) is { } before ? "; " + before : "")}");

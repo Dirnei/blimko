@@ -32,12 +32,17 @@ public static class Tool
             p.ErrorDataReceived += Add;
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
-            try
+            // On the side, because a program that hangs does not read, and then the write never ends.
+            var stdin = p.StandardInput;
+            _ = Task.Run(() =>
             {
-                if (input is not null) p.StandardInput.BaseStream.Write(input);
-                p.StandardInput.Close();
-            }
-            catch (IOException) { } // the program did not want it all
+                try
+                {
+                    if (input is not null) stdin.BaseStream.Write(input);
+                    stdin.Close();
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // the program did not want it all
+            });
             if (!p.WaitForExit(timeout ?? TimeSpan.FromSeconds(15)))
             {
                 p.Kill();

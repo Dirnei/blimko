@@ -5,6 +5,9 @@ namespace Blimko.Core.Agent;
 /// <summary>Another bridge already serves the pipe.</summary>
 public sealed class AlreadyRunningException() : Exception("Blimko's bridge is already running.");
 
+/// <summary>The pipe exists, but it is not ours.</summary>
+public sealed class ForeignPipeException(string message) : Exception(message);
+
 /// <summary>
 /// The named pipe for SSH clients. Several instances wait at any time, because Windows refuses clients
 /// that connect while none is waiting.
@@ -18,11 +21,19 @@ public sealed class AgentPipe
     private readonly System.Collections.Concurrent.ConcurrentQueue<NamedPipeServerStream> _ready = new();
 
     /// <exception cref="AlreadyRunningException"/>
+    /// <exception cref="ForeignPipeException"/>
     public AgentPipe(string name, Func<Stream, int, CancellationToken, Task> serve, Action<string> log)
     {
         (_name, _serve, _log) = (name, serve, log);
         try { _ready.Enqueue(Create(PipeOptions.FirstPipeInstance)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new AlreadyRunningException(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) 
+        {
+            // Windows gives the same answer for our own bridge and for another user's program, so ask who it is.
+            try { UserPipe.ConnectAsync(name, 1000).GetAwaiter().GetResult().Dispose(); }
+            catch (UnauthorizedAccessException) { throw new ForeignPipeException($"Another user's program holds the pipe {name}, so SSH cannot use Blimko: {e.Message}"); }
+            catch (Exception busy) when (busy is IOException or TimeoutException) { }
+            throw new AlreadyRunningException();
+        }
         // All of them now, so that not even the first clients after the start are refused.
         while (_ready.Count < Waiting) _ready.Enqueue(Create());
     }

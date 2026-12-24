@@ -26,10 +26,14 @@ internal sealed class FakeBackend : IBackend
     public Task<ControlMessage> SendAsync(ControlMessage m) { Sent.Add(m); return Task.FromResult(new ControlMessage(ControlMessage.Result) { Ok = true, Text = m.Type == ControlMessage.Repair ? "gpg-agent was restarted" : null }); }
     public void StartBridge() => Calls.Add("start");
     public string? SetAutostart(bool on) { Calls.Add("autostart " + on); return AutostartProblem; }
-    public string[] WslSystems() => ["Debian", "Ubuntu-22.04"];
-    public WslResult SwitchWsl(string system, bool on) { Calls.Add($"{system} {on}"); return Wsl; }
+    public string[] Installed = ["Debian", "Ubuntu-22.04"];
+    public string[] WslSystems() => Installed;
+    public bool OtherAgent;
+    public bool SshUsesOtherAgent() => OtherAgent;
+    public Exception? Fails;
+    public WslResult SwitchWsl(string system, bool on) { Calls.Add($"{system} {on}"); return Fails is null ? Wsl : throw Fails; }
     public Task<string> DiagnosisAsync() => Task.FromResult("diagnosis");
-    public void OpenLog() => Calls.Add("log");
+    public void OpenLog() { if (Fails is not null) throw Fails; Calls.Add("log"); }
     public void Copy(string text) => Copied = text;
 }
 
@@ -243,6 +247,54 @@ public sealed class WindowTests : IDisposable
         await start.Applied;
         Assert.True(start.On);
         Assert.True(Settings.Load(_instance).StartWithWindows);
+    });
+
+    [Fact]
+    public void Failed_action_is_shown_and_does_not_end_the_app() => Sta(() =>
+    {
+        _backend.Fails = new InvalidOperationException("No program for this file.");
+        var model = Model();
+        model.OpenLog.Execute(null);
+        Assert.Contains("No program for this file.", model.Message);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Switch_can_be_used_again_after_an_error() => Sta(async () =>
+    {
+        _backend.Fails = new IOException("The disk is full.");
+        var debian = Model().Switches.Single(s => s.Title == "Debian");
+        debian.On = true;
+        await debian.Applied;
+        Assert.Equal((false, true, "The disk is full."), (debian.On, debian.Idle, debian.Detail));
+    });
+
+    [Fact]
+    public void New_wsl_systems_appear_when_the_settings_are_opened() => Sta(() =>
+    {
+        _backend.Installed = ["Debian"];
+        var model = Model();
+        var debian = model.Switches.Single(s => s.Wsl);
+        _backend.Installed = ["Debian", "Fedora"];
+        model.Page = 2;
+        Assert.Equal(["Debian", "Fedora"], model.WslSwitches.Select(s => s.Title));
+        Assert.Same(debian, model.WslSwitches.First()); // it may be busy right now
+        _backend.Installed = [];
+        model.RefreshSystems();
+        Assert.False(model.HasWsl);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Status_says_when_ssh_uses_another_agent() => Sta(() =>
+    {
+        var model = Model();
+        model.Receive(new(ControlMessage.State) { Bridge = Ready });
+        Assert.Equal("All good!", model.View.Title);
+        _backend.OtherAgent = true;
+        model.RefreshSystems();
+        Assert.NotEqual("All good!", model.View.Title);
+        return Task.CompletedTask;
     });
 
     [Fact]

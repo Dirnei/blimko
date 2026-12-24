@@ -31,6 +31,13 @@ public static class KnownHosts
         return best is null ? null : Text.Clean(Readable(best));
     }
 
+    /// <summary>Whether the key is there at all, under any name.</summary>
+    public static bool IsListed(IEnumerable<string> lines, byte[] serverKey)
+    {
+        var key = Convert.ToBase64String(serverKey);
+        return lines.Any(l => l.Split((char[])[' ', '\t'], StringSplitOptions.RemoveEmptyEntries) is [var names, _, var k, ..] && k == key && names[0] is not ('#' or '@'));
+    }
+
     /// <summary>The names ssh may have used for its server, in the way known_hosts writes them.</summary>
     public static IReadOnlyCollection<string> HostsFromCommandLine(string? command, IEnumerable<string> sshConfig)
     {

@@ -43,12 +43,16 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
     public StatusRow[] Rows { get; init; } = [];
     public IEnumerable<StatusRow> WindowsRows => Rows.Where(r => !r.Wsl);
     public IEnumerable<StatusRow> WslRows => Rows.Where(r => r.Wsl);
+    /// <summary>Whether SSH in Windows can use the key right now.</summary>
+    public bool SshWorks { get; init; }
     public bool HasWsl => WslRows.Any();
 
     /// <param name="s">The bridge's state, or null when it does not run.</param>
     /// <param name="wslSystems">The WSL systems that are switched on.</param>
-    public static StatusView From(BridgeState? s, IReadOnlyCollection<string> wslSystems, bool incompatible = false) => Head(s, incompatible) with
+    /// <param name="otherAgent">SSH_AUTH_SOCK does not point to Blimko.</param>
+    public static StatusView From(BridgeState? s, IReadOnlyCollection<string> wslSystems, bool incompatible = false, bool otherAgent = false) => Head(s, incompatible, otherAgent) with
     {
+        SshWorks = s is { Agent: AgentState.Running, KeyPresent: true, Problem: null } && !otherAgent,
         Rows =
         [
             s is null ? new("YubiKey", "", "Unknown", Bad: true)
@@ -56,12 +60,13 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
                 : new("YubiKey", s.KeyLastSeen is { } t ? $"Last seen {t.ToLocalTime():HH:mm}" : "Not seen since Blimko started", "Not found", Bad: true),
             s is null ? new("GPG agent", "GnuPG", "Unknown", Bad: true)
                 : new("GPG agent", "GnuPG", s.Agent switch { AgentState.Running => "Running", AgentState.NotRunning => "Not running", _ => "Not answering" }, s.Agent != AgentState.Running),
-            new("Windows SSH", "Used by ssh, Git and VS Code", s is null ? "Not connected" : "Connected", s is null),
-            .. wslSystems.Select(w => new StatusRow(w, "", s is null ? "Not connected" : "Connected", s is null) { Wsl = true }),
+            otherAgent ? new("Windows SSH", "SSH_AUTH_SOCK points to another agent. To change that, run: blimko install", "Not connected", Bad: true)
+                : new("Windows SSH", "Used by ssh, Git and VS Code", s is null ? "Not connected" : "Connected", s is null),
+            .. wslSystems.Select(w => new StatusRow(w, "", s is null ? "Not connected" : "Switched on", s is null) { Wsl = true }),
         ],
     };
 
-    private static StatusView Head(BridgeState? s, bool incompatible)
+    private static StatusView Head(BridgeState? s, bool incompatible, bool otherAgent)
     {
         if (incompatible)
             return new(Mood.Asleep, "We do not understand each other", "The app and the bridge have different versions. Install Blimko again.", "Blimko: install it again, the versions do not match");
@@ -92,6 +97,8 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
         if (s.Problem is not null)
             return new(Mood.Missing, "Where is my hat?", "The YubiKey is plugged in but does not answer. Fix it, or unplug it and plug it in again.", "Blimko: YubiKey not found, it does not answer")
                 { Buttons = [new("Fix it", UserAction.Repair, Primary: true), new("Show details", UserAction.ShowLog)] };
+        if (otherAgent)
+            return new(Mood.Ready, "SSH uses another agent", "Your YubiKey is ready, but SSH in Windows does not ask Blimko.", "Blimko: your YubiKey is ready, but SSH uses another agent");
         return new(Mood.Ready, "All good!", "Your YubiKey is ready for SSH.", "Blimko: your YubiKey is ready");
     }
 

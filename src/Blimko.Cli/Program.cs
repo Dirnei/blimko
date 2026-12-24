@@ -74,10 +74,10 @@ static async Task<int> StartAsync(Instance instance)
 static async Task<int> StatusAsync(Instance instance)
 {
     var state = await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(3));
-    var view = StatusView.From(state, Settings.Load(instance).WslSystems);
+    var view = StatusView.From(state, Settings.Load(instance).WslSystems, otherAgent: new UserRegistry(instance).EffectiveAuthSock != instance.AgentPipePath);
     Console.WriteLine($"{view.Title} {view.Text}");
     foreach (var row in view.Rows) Console.WriteLine($"  {row.FullName,-20}{row.Value}");
-    return state is { Agent: AgentState.Running, KeyPresent: true } ? 0 : 1;
+    return view.SshWorks ? 0 : 1;
 }
 
 static async Task<int> DoctorAsync(Instance instance)
@@ -97,11 +97,12 @@ static async Task<int> DoctorAsync(Instance instance)
 static async Task<int> RelayAsync(Instance instance, string[] args)
 {
     string Option(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : "";
-    await using var pipe = new NamedPipeClientStream(".", instance.AgentPipe, PipeDirection.InOut, PipeOptions.Asynchronous);
-    try { await pipe.ConnectAsync(2000); }
+    NamedPipeClientStream connected;
+    try { connected = await UserPipe.ConnectAsync(instance.AgentPipe, 2000); }
     catch (TimeoutException) { return 1; }
+    await using var pipe = connected;
 
-    await pipe.WriteAsync(new RemoteOrigin(Option("--system"), Option("--program"), Option("--home")).ToMessage());
+    await pipe.WriteAsync(new RemoteOrigin(Option("--system"), Option("--program"), Option("--home")) { Hosts = Option("--hosts") }.ToMessage());
     if (await AgentMessage.ReadAsync(pipe) is null) return 1;
 
     await using var input = Console.OpenStandardInput();

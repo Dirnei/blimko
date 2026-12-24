@@ -22,7 +22,7 @@ internal partial class MainWindow : Window
             Icon = System.Windows.Media.Imaging.BitmapFrame.Create(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
         ShowFace();
         model.PropertyChanged += OnModelChanged;
-        Activated += (_, _) => model.RefreshDays();
+        Activated += (_, _) => { model.RefreshDays(); model.RefreshSystems(); };
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Closed += (_, _) =>
         {

@@ -76,8 +76,7 @@ public sealed class ControlClient(string pipeName) : IAsyncDisposable
         {
             try
             {
-                await using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-                await pipe.ConnectAsync(1000, _stop.Token).ConfigureAwait(false);
+                await using var pipe = await UserPipe.ConnectAsync(pipeName, 1000, _stop.Token).ConfigureAwait(false);
                 _pipe = pipe;
                 using var reader = new StreamReader(pipe, leaveOpen: true);
                 while (await reader.ReadLineAsync(_stop.Token).ConfigureAwait(false) is { } line)

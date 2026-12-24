@@ -9,6 +9,9 @@ namespace Blimko.Core.Agent;
 /// </summary>
 public sealed record RemoteOrigin(string System, string Program, string Home)
 {
+    /// <summary>The names ssh was called with, separated by commas. Names in known_hosts can be hashed and are only found with them.</summary>
+    public string Hosts { get; init; } = "";
+
     private static ReadOnlySpan<byte> Name => "origin@blimko"u8;
 
     public byte[] ToMessage()
@@ -16,7 +19,7 @@ public sealed record RemoteOrigin(string System, string Program, string Home)
         using var m = new MemoryStream();
         m.Write([0, 0, 0, 0, AgentMessage.Extension]);
         Write(m, Name);
-        foreach (var s in new[] { System, Program, Home }) Write(m, Encoding.UTF8.GetBytes(s));
+        foreach (var s in new[] { System, Program, Home, Hosts }) Write(m, Encoding.UTF8.GetBytes(s));
         var bytes = m.ToArray();
         BinaryPrimitives.WriteInt32BigEndian(bytes, bytes.Length - 4);
         return bytes;
@@ -28,10 +31,10 @@ public sealed record RemoteOrigin(string System, string Program, string Home)
         var r = new WireReader(message.AsSpan(5));
         if (!r.Next(out var name) || !name.SequenceEqual(Name)) return null;
         return r.Next(out var system) && r.Next(out var program) && r.Next(out var home)
-            ? new(Clean(system), Clean(program), Clean(home)) : new("WSL", "", "");
+            ? new(Clean(system), Clean(program), Clean(home)) { Hosts = r.Next(out var hosts) ? Clean(hosts, 1000) : "" } : new("WSL", "", "");
     }
 
-    private static string Clean(ReadOnlySpan<byte> text) => Text.Clean(Encoding.UTF8.GetString(text), 200);
+    private static string Clean(ReadOnlySpan<byte> text, int length = 200) => Text.Clean(Encoding.UTF8.GetString(text), length);
 
     private static void Write(MemoryStream m, ReadOnlySpan<byte> value)
     {
@@ -45,19 +48,27 @@ public sealed record RemoteOrigin(string System, string Program, string Home)
 /// <summary>Reads the user's SSH files to name a server.</summary>
 public sealed class SshFiles(string windowsHome)
 {
+    /// <summary>
+    /// The name, or the key's fingerprint when the server is not in known_hosts. Null when it is listed, but
+    /// only with a hashed name that cannot be read.
+    /// </summary>
     public string? ServerName(byte[] serverKey, string? commandLine, RemoteOrigin? remote)
     {
-        var name = Find(windowsHome, serverKey, commandLine);
-        if (name is null && remote is not null && WslHome(remote) is { } home) name = Find(home, serverKey, null);
-        return name;
+        var hints = remote is null ? KnownHosts.HostsFromCommandLine(commandLine, Lines(Path.Combine(windowsHome, ".ssh", "config")))
+            : remote.Hosts.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var lines = Known(windowsHome);
+        if (KnownHosts.Find(lines, serverKey, hints) is { } name) return name;
+        if (remote is not null && WslHome(remote) is { } home)
+        {
+            var more = Known(home);
+            if (KnownHosts.Find(more, serverKey, hints) is { } other) return other;
+            lines = [.. lines, .. more];
+        }
+        return KnownHosts.IsListed(lines, serverKey) ? null : KnownHosts.Fingerprint(serverKey);
     }
 
-    private static string? Find(string home, byte[] key, string? commandLine)
-    {
-        var ssh = Path.Combine(home, ".ssh");
-        var hints = KnownHosts.HostsFromCommandLine(commandLine, Lines(Path.Combine(ssh, "config")));
-        return KnownHosts.Find(Lines(Path.Combine(ssh, "known_hosts")).Concat(Lines(Path.Combine(ssh, "known_hosts2"))), key, hints);
-    }
+    private static string[] Known(string home) =>
+        [.. Lines(Path.Combine(home, ".ssh", "known_hosts")), .. Lines(Path.Combine(home, ".ssh", "known_hosts2"))];
 
     /// <summary>The names come from the client, so they must not lead anywhere but into the WSL system.</summary>
     internal static string? WslHome(RemoteOrigin r) =>

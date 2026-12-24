@@ -1,3 +1,5 @@
+using System.Security.Principal;
+
 namespace Blimko.Core;
 
 /// <summary>
@@ -26,9 +28,18 @@ public sealed record Instance(string Suffix)
     public bool IsDefault => Suffix == "";
     public string Arguments => IsDefault ? "" : "--instance " + Suffix[1..];
 
-    public string AgentPipe => "blimko-ssh" + Suffix;
+    // All users of a PC share the names of pipes, so these contain the user's ID.
+    private static readonly Lazy<string> User = new(() =>
+    {
+        using var me = WindowsIdentity.GetCurrent();
+        return "-" + me.User;
+    });
+
+    public string AgentPipe => "blimko-ssh" + Suffix + User.Value;
     public string AgentPipePath => @"\\.\pipe\" + AgentPipe;
-    public string ControlPipe => "blimko-control" + Suffix;
+    public string ControlPipe => "blimko-control" + Suffix + User.Value;
+    /// <summary>The name without the user's ID, which the first builds of 0.1.0 set.</summary>
+    public string OldAgentPipePath => @"\\.\pipe\blimko-ssh" + Suffix;
     public string TaskName => "Blimko" + Suffix;
     public string RunValueName => "Blimko" + Suffix;
     public string RegistryKey => @"Software\Blimko" + Suffix;

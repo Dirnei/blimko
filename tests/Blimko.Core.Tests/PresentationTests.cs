@@ -96,6 +96,26 @@ public class PresentationTests
     }
 
     [Fact]
+    public void Ssh_that_uses_another_agent_is_not_all_good()
+    {
+        var v = StatusView.From(Ready, ["Debian"], otherAgent: true);
+        Assert.NotEqual("All good!", v.Title);
+        Assert.Equal(("Not connected", true), v.Rows.Where(r => r.Name == "Windows SSH").Select(r => (r.Value, r.Bad)).Single());
+        Assert.False(v.SshWorks);
+        Assert.Equal("Switched on", v.Rows[^1].Value); // the helper itself is only checked by doctor
+    }
+
+    [Fact]
+    public void Ssh_works_only_without_any_problem()
+    {
+        Assert.True(View(Ready).SshWorks);
+        Assert.False(View(Ready with { Problem = Repairer.KeyNotFound }).SshWorks);
+        Assert.False(View(Ready with { Agent = AgentState.NotRunning }).SshWorks);
+        Assert.False(View(new()).SshWorks);
+        Assert.False(View(null).SshWorks);
+    }
+
+    [Fact]
     public void Days_have_names()
     {
         var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);

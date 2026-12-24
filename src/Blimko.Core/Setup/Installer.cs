@@ -20,18 +20,12 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
                 return false;
             }
 
-        var settings = Settings.Load(instance);
+        var settings = Settings.Read(instance);
         if (!string.Equals(Path.GetFullPath(source).TrimEnd('\\'), instance.ProgramFolder, StringComparison.OrdinalIgnoreCase))
-        {
-            BridgeTask.Remove(instance); // it would start the old bridge again while the files are replaced
-            await Starter.StopAsync(instance).ConfigureAwait(false);
-            Copy(Path.Combine(source, "bin"), instance.BinFolder);
-            Copy(Path.Combine(source, "app"), instance.AppFolder);
-        }
+            await ReplaceProgramsAsync(source, settings).ConfigureAwait(false);
         say("Installed to " + instance.ProgramFolder);
 
         settings = TakeOverAuthSock(settings);
-        settings.Save(instance);
 
         if (_registry.SetAutostart(settings.StartWithWindows) is { } problem)
         {
@@ -54,10 +48,50 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         return true;
     }
 
+    private async Task ReplaceProgramsAsync(string source, Settings settings)
+    {
+        // Everything that can fail easily, such as a full disk, happens while the old version still runs.
+        var staging = Path.Combine(instance.ProgramFolder, "new");
+        var isUpdate = File.Exists(instance.BridgeExe);
+        try
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            foreach (var part in new[] { "bin", "app" }) Copy(Path.Combine(source, part), Path.Combine(staging, part));
+            BridgeTask.Remove(instance); // it would start the old bridge again while the files are replaced
+            await Starter.StopAsync(instance).ConfigureAwait(false);
+            Copy(Path.Combine(staging, "bin"), instance.BinFolder, move: true);
+            Copy(Path.Combine(staging, "app"), instance.AppFolder, move: true);
+        }
+        catch when (isUpdate)
+        {
+            say("The update failed, so the version that was there is started again.");
+            if (settings.StartWithWindows) BridgeTask.Register(instance);
+            Starter.StartBridge(instance);
+            Starter.StartApp(instance);
+            throw;
+        }
+        finally
+        {
+            try { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     private Settings TakeOverAuthSock(Settings settings)
     {
         var now = _registry.EffectiveAuthSock;
-        if (now == instance.AgentPipePath) return settings;
+        if (now == instance.AgentPipePath)
+        {
+            settings.Save(instance);
+            return settings;
+        }
+        if (now == instance.OldAgentPipePath)
+        {
+            settings.Save(instance); // the user's own value is in there since the first install
+            _registry.UserAuthSock = instance.AgentPipePath;
+            say("Blimko's address for SSH has changed. Programs that are already open have to be restarted, terminals too.");
+            return settings;
+        }
         if (!string.IsNullOrEmpty(now))
         {
             var yes = ask($"SSH_AUTH_SOCK is set to {now}, so SSH uses another agent.\nLet SSH use Blimko instead? \"blimko uninstall\" brings the old value back.");
@@ -69,10 +103,12 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
                       For one server, in .ssh\config:  IdentityAgent {instance.AgentPipePath}
                     """);
                 if (yes is null) say("To switch without a question, run: blimko install --replace-ssh-auth-sock");
+                settings.Save(instance);
                 return settings;
             }
         }
-        settings = settings with { PreviousAuthSock = _registry.UserAuthSock };
+        settings = settings with { PreviousAuthSock = _registry.UserAuthSock, PreviousAuthSockExpands = _registry.UserAuthSockExpands };
+        settings.Save(instance); // first, so that the old value cannot get lost
         _registry.UserAuthSock = instance.AgentPipePath;
         say("SSH uses Blimko now. Programs that are already open have to be restarted, terminals too.");
         return settings;
@@ -80,7 +116,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
 
     public async Task<bool> UninstallAsync(IWslHost wsl)
     {
-        var settings = Settings.Load(instance);
+        var settings = Settings.Read(instance);
         var ok = true;
 
         foreach (var name in settings.WslSystems)
@@ -93,9 +129,9 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         if (_registry.SetAutostart(false) is { } problem) { say(problem); ok = false; }
         await Starter.StopAsync(instance).ConfigureAwait(false);
 
-        if (_registry.UserAuthSock == instance.AgentPipePath)
+        if (_registry.UserAuthSock == instance.AgentPipePath || _registry.UserAuthSock == instance.OldAgentPipePath)
         {
-            _registry.UserAuthSock = settings.PreviousAuthSock;
+            _registry.SetUserAuthSock(settings.PreviousAuthSock, settings.PreviousAuthSockExpands);
             say(settings.PreviousAuthSock is { } old ? $"SSH_AUTH_SOCK is {old} again." : "SSH_AUTH_SOCK was removed.");
         }
         _registry.RemoveAll();
@@ -128,27 +164,40 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
     /// Makes the target the same as the source. A program that is in use, such as blimko.exe serving WSL,
     /// cannot be overwritten, but it can be renamed.
     /// </summary>
-    internal static void Copy(string source, string target)
+    internal static void Copy(string source, string target, bool move = false)
     {
         Directory.CreateDirectory(target);
-        foreach (var old in Directory.EnumerateFiles(target, "*.old-*", SearchOption.AllDirectories)) TryDelete(old);
+        foreach (var left in Directory.GetFiles(target, "*.old-*", SearchOption.AllDirectories)) TryDelete(left);
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var to = Path.Combine(target, Path.GetRelativePath(source, file));
             keep.Add(to);
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            SetAside(to);
-            File.Copy(file, to);
+            var old = SetAside(to);
+            try
+            {
+                if (move) File.Move(file, to);
+                else File.Copy(file, to);
+            }
+            catch when (old is not null)
+            {
+                TryDelete(to); // may be half a file
+                File.Move(old, to);
+                throw;
+            }
+            if (old is not null) TryDelete(old);
         }
         foreach (var file in Directory.GetFiles(target, "*", SearchOption.AllDirectories))
-            if (!keep.Contains(file) && !file.Contains(".old-")) SetAside(file);
+            if (!keep.Contains(file) && !file.Contains(".old-") && SetAside(file) is { } gone) TryDelete(gone);
     }
 
-    private static void SetAside(string file)
+    private static string? SetAside(string file)
     {
-        if (!File.Exists(file) || TryDelete(file)) return;
-        File.Move(file, $"{file}.old-{Guid.NewGuid():N}");
+        if (!File.Exists(file)) return null;
+        var old = $"{file}.old-{Guid.NewGuid():N}";
+        File.Move(file, old);
+        return old;
     }
 
     private static bool TryDelete(string file)

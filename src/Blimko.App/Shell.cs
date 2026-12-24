@@ -93,6 +93,7 @@ internal interface IBackend
     void StartBridge();
     string? SetAutostart(bool on);
     string[] WslSystems();
+    bool SshUsesOtherAgent();
     WslResult SwitchWsl(string system, bool on);
     Task<string> DiagnosisAsync();
     void OpenLog();
@@ -107,6 +108,7 @@ internal sealed class Backend(Instance instance, ControlClient client, Log log) 
     public void StartBridge() => Starter.StartBridge(instance);
     public string? SetAutostart(bool on) => new UserRegistry(instance).SetAutostart(on);
     public string[] WslSystems() => _wsl.Systems();
+    public bool SshUsesOtherAgent() => new UserRegistry(instance).EffectiveAuthSock != instance.AgentPipePath;
 
     public WslResult SwitchWsl(string system, bool on)
     {

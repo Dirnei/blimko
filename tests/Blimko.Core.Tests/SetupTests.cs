@@ -221,7 +221,7 @@ public class DoctorTests
         var waiting = new WaitingRequest(1, true, "Git", "Debian", "secretuser", "secret.example.org");
         var state = new BridgeState { KeyPresent = true, Waiting = waiting };
         var facts = Good with { Bridge = state, SavedAuthSock = @"C:\Users\secretuser\x", PuttySupport = false, AgentConf = @"C:\Users\secretuser\gpg-agent.conf",
-            GitSsh = "ssh -i C:/Users/secretuser/key", Wsl = [("Debian", new(true, "", ["~/.bashrc line 1: SSH_AUTH_SOCK=/home/secretuser/x"]))] };
+            GitSsh = "ssh -i C:/Users/secretuser/key", Wsl = [("Debian", new(true, "", ["~/.bashrc line 1: SSH_AUTH_SOCK=/home/secretuser/x"])), ("Ubuntu", new(false, "sh: /home/secretuser/x: not found", []))] };
         var text = Doctor.Diagnosis(Doctor.Judge(facts), state);
         Assert.DoesNotContain("secret", text);
         Assert.Contains("GnuPG: Version 2.2.27", text);
