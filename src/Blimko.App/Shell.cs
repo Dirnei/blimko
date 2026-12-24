@@ -92,6 +92,7 @@ internal interface IBackend
     Task<ControlMessage> SendAsync(ControlMessage message);
     void StartBridge();
     string? SetAutostart(bool on);
+    string? SetPinWindow(bool on);
     string[] WslSystems();
     bool SshUsesOtherAgent();
     WslResult SwitchWsl(string system, bool on);
@@ -107,6 +108,14 @@ internal sealed class Backend(Instance instance, ControlClient client, Log log) 
     public Task<ControlMessage> SendAsync(ControlMessage message) => client.SendAsync(message);
     public void StartBridge() => Starter.StartBridge(instance);
     public string? SetAutostart(bool on) => new UserRegistry(instance).SetAutostart(on);
+    public string? SetPinWindow(bool on)
+    {
+        var setup = PinSetup.For(instance);
+        var problem = on ? setup.SwitchOn() : setup.SwitchOff();
+        log.Write($"PIN window switched {(on ? "on" : "off")}: {problem ?? "ok"}");
+        return problem;
+    }
+
     public string[] WslSystems() => _wsl.Systems();
     public bool SshUsesOtherAgent() => new UserRegistry(instance).EffectiveAuthSock != instance.AgentPipePath;
 

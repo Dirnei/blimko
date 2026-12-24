@@ -16,4 +16,10 @@ There are no releases yet. Build it with `.\build.ps1`, then:
 
 To use it in WSL, switch your system on in Blimko's settings.
 
+## PIN window
+
+Switch on "Use Blimko for the PIN window" in the settings to see which program needs your PIN. Never enter the PIN when you did not start anything.
+
+To go back without Blimko, remove the line `pinentry-program ...blimko-pin.exe` from `gpg-agent.conf` and run `gpgconf --reload gpg-agent`.
+
 Inspired by [wsl-ssh-pageant](https://github.com/benpye/wsl-ssh-pageant).

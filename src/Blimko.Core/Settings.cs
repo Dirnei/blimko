@@ -13,6 +13,13 @@ public sealed record Settings
     /// <summary>Whether that value contained variables such as %USERPROFILE% that Windows replaces.</summary>
     public bool PreviousAuthSockExpands { get; init; }
 
+    /// <summary>gpg-agent asks for the PIN with Blimko's window.</summary>
+    public bool UsePinWindow { get; init; }
+    /// <summary>What Blimko changed in gpg-agent.conf for that.</summary>
+    public Setup.AgentConfChange? PinChange { get; init; }
+    /// <summary>The PIN program that opens when Blimko's window cannot.</summary>
+    public string? OriginalPin { get; init; }
+
     /// <summary>For looking only. Whoever saves afterwards needs <see cref="Read"/>, or a locked file would be replaced by the defaults.</summary>
     public static Settings Load(Instance instance)
     {

@@ -25,6 +25,15 @@ public sealed record Instance(string Suffix)
         return instance;
     }
 
+    /// <summary>The installation a program in "bin" belongs to, or null when it lies somewhere else.</summary>
+    public static Instance? OfProgram(string file)
+    {
+        var bin = Path.GetDirectoryName(Path.GetFullPath(file)) ?? ""; // GetFullPath also makes short names long
+        if (Path.GetFileName(Path.GetDirectoryName(bin)) is not ['B' or 'b', ..] name || !name.StartsWith("Blimko", StringComparison.OrdinalIgnoreCase)) return null;
+        var instance = new Instance(name["Blimko".Length..]);
+        return string.Equals(instance.BinFolder, bin, StringComparison.OrdinalIgnoreCase) ? instance : null;
+    }
+
     public bool IsDefault => Suffix == "";
     public string Arguments => IsDefault ? "" : "--instance " + Suffix[1..];
 
@@ -55,6 +64,7 @@ public sealed record Instance(string Suffix)
     public string DataFolder => Path.Combine(Local, "BlimkoData" + Suffix);
 
     public string BridgeExe => Path.Combine(BinFolder, "blimko-bridge.exe");
+    public string PinExe => Path.Combine(BinFolder, "blimko-pin.exe");
     public string CliExe => Path.Combine(BinFolder, "blimko.exe");
     public string AppExe => Path.Combine(AppFolder, "BlimkoApp.exe");
     public string WslHelper => Path.Combine(BinFolder, "blimko-wsl");

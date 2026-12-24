@@ -1,0 +1,49 @@
+S: OK Pleased to meet you
+C: OPTION no-grab
+S: OK
+C: OPTION ttytype=xterm-256color
+S: OK
+C: OPTION allow-external-password-cache
+S: OK
+C: OPTION default-ok=_OK
+S: OK
+C: OPTION default-cancel=_Cancel
+S: OK
+C: OPTION default-yes=_Yes
+S: OK
+C: OPTION default-no=_No
+S: OK
+C: OPTION default-prompt=PIN:
+S: OK
+C: OPTION default-pwmngr=_Save in password manager
+S: OK
+C: OPTION default-cf-visi=Do you really want to make your passphrase visible on the screen?
+S: OK
+C: OPTION default-tt-visi=Make passphrase visible
+S: OK
+C: OPTION default-tt-hide=Hide passphrase
+S: OK
+C: OPTION touch-file=C:/gnupg/S.gpg-agent
+S: OK
+C: GETINFO flavor
+S: D blimko
+S: OK
+C: GETINFO version
+S: D 0.1.0
+S: OK
+C: GETINFO ttyinfo
+S: OK
+C: GETINFO pid
+S: D 4711
+S: OK
+C: SETKEYINFO n/9DFFE8F25998AC1758803601ABBE1EE31168B676
+S: OK
+C: SETDESC Please enter the passphrase to unlock the OpenPGP secret key:%0A%22Throwaway Test <test@example.invalid>%22%0A256-bit EDDSA key, ID 3793228F0E47AA91,%0Acreated 2026-12-24.%0A
+S: OK
+C: SETPROMPT Passphrase:
+S: OK
+C: GETPIN
+S: D invented%25pass phrase
+S: OK
+C: BYE
+S: OK closing connection

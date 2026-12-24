@@ -29,6 +29,11 @@ public sealed record DoctorFacts
     public Version? GnuPg { get; init; }
     public string AgentConf { get; init; } = "";
     public bool PuttySupport { get; init; }
+    public bool UsePinWindow { get; init; }
+    /// <summary>The PIN program in gpg-agent.conf, or null when there is none.</summary>
+    public string? PinProgram { get; init; }
+    /// <summary>What is wrong with it, if it is Blimko's.</summary>
+    public string? PinProblem { get; init; }
     /// <summary>Number of keys Blimko offers, or null when it did not answer.</summary>
     public int? Keys { get; init; }
     public bool GitInstalled { get; init; }
@@ -71,6 +76,13 @@ public static partial class Doctor
             yield return f.PuttySupport ? new("gpg-agent setting", Verdict.Good, "Support for PuTTY is on. Blimko uses it to reach gpg-agent.")
                 : new("gpg-agent setting", Verdict.Problem, "gpg-agent's support for PuTTY is off. Blimko needs it.",
                     $"Add the line \"enable-putty-support\" to {f.AgentConf} and choose \"Restart GPG agent\" in Blimko.", Private: true);
+
+        if (PinSetup.IsOurs(f.PinProgram))
+            yield return f.PinProblem is null ? new("PIN window", Verdict.Good, "Blimko asks for the PIN.")
+                : new("PIN window", Verdict.Problem, "gpg-agent asks for the PIN with Blimko's window, which does not work. " + f.PinProblem,
+                    $"Run: blimko install. To go back by hand, remove the line \"pinentry-program {f.PinProgram}\" from {f.AgentConf} and run: gpgconf --reload gpg-agent", Private: true);
+        else if (f.UsePinWindow)
+            yield return new("PIN window", Verdict.Note, "Blimko's PIN window is switched on, but gpg-agent.conf does not name it any more.", "Switch \"Use Blimko for the PIN window\" off in Blimko's settings, and on again if you want it.");
 
         yield return f.Bridge is null ? new("Key", Verdict.Note, "Not checked, because the bridge is not running.", "Start Blimko first.")
             : !f.Bridge.KeyPresent ? new("Key", Verdict.Problem, "The YubiKey is not plugged in.", "Plug it in.")
@@ -155,6 +167,7 @@ public static partial class DoctorProbe
         var (gitInstalled, gitSsh, ownSsh) = await git.ConfigureAwait(false);
         var conf = Path.Combine(await home.ConfigureAwait(false), "gpg-agent.conf");
 
+        var pin = PinProgramIn(conf);
         return new()
         {
             PipePath = instance.AgentPipePath,
@@ -167,6 +180,9 @@ public static partial class DoctorProbe
             GnuPg = bin is null ? null : await version.ConfigureAwait(false),
             AgentConf = conf,
             PuttySupport = HasPuttySupport(conf),
+            UsePinWindow = settings.UsePinWindow,
+            PinProgram = pin,
+            PinProblem = PinSetup.IsOurs(pin) ? PinSetup.SelfTest(pin!) : null,
             Keys = keys,
             GitInstalled = gitInstalled, GitSsh = gitSsh, GitHasOwnSsh = ownSsh,
             // gpg-connect-agent would start gpg-agent, and that is a change.
@@ -190,6 +206,12 @@ public static partial class DoctorProbe
     {
         try { return File.Exists(conf) && File.ReadLines(conf).Any(l => l.Split('#')[0].Trim().TrimStart('-') == "enable-putty-support"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static string? PinProgramIn(string conf)
+    {
+        try { return new AgentConf(conf).Program; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static async Task<int?> CountKeysAsync(Instance instance)

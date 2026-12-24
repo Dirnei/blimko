@@ -16,6 +16,7 @@ public interface IAgentWindow
 public sealed record BridgeParts(IAgentWindow Agent, IGnuPg GnuPg, IProcessTable Processes, IPinWindow Pins, SshFiles SshFiles, Action RememberQuit)
 {
     public TimeProvider Time { get; init; } = TimeProvider.System;
+    public Func<int, string?> ProcessName { get; init; } = Windows.ProcessTable.NameOf;
 }
 
 /// <summary>Serves SSH clients, repairs gpg-agent and tells the app what is going on.</summary>
@@ -29,6 +30,7 @@ public sealed class Bridge
     private readonly Log _log;
     private readonly Repairer _repairer;
     private readonly RequestTracker _requests;
+    private readonly PinWindows _pins;
     private readonly History _history;
     private readonly AgentPipe _pipe;
     private readonly ControlServer _control;
@@ -48,7 +50,8 @@ public sealed class Bridge
     {
         (_instance, _parts, _log, _keyPresent) = (instance, parts, log, keyPresent);
         _pipe = new(instance.AgentPipe, ServeAsync, log.Write); // first: it also makes the bridge a single instance
-        _requests = new(parts.Time, parts.Pins);
+        _pins = new(parts.Pins, parts.ProcessName);
+        _requests = new(parts.Time, _pins);
         _history = new(instance.HistoryFile);
         _wslSystems = Settings.Load(instance).WslSystems;
         _repairer = new(parts.Agent.Query, parts.GnuPg, parts.Time, Thread.Sleep);
@@ -211,6 +214,13 @@ public sealed class Bridge
                 case ControlMessage.Cancel:
                     return m.RequestId is { } id && _requests.Cancel(id) ? done
                         : done with { Ok = false, Text = "The request is not waiting for a PIN any more." };
+                case ControlMessage.OpenRequests:
+                    var open = _requests.Open();
+                    if (m.Process is { } opened) { _pins.Opened(opened); LookNow(); }
+                    return done with { Requests = open };
+                case ControlMessage.PromptClosed:
+                    if (m.Process is { } closed) { _pins.Closed(closed); LookNow(); }
+                    return done;
                 case ControlMessage.ClearHistory:
                     _control.Publish(() =>
                     {

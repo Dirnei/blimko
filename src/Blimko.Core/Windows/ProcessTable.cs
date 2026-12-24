@@ -68,13 +68,16 @@ public sealed unsafe class ProcessTable : IProcessTable
     }
 }
 
-/// <summary>pinentry is the program that shows gpg-agent's PIN window. It only runs while the window is open.</summary>
+/// <summary>pinentry, or Blimko's own program in its place, shows gpg-agent's PIN window. It only runs while the window is open.</summary>
 public sealed class PinentryWindow : IPinWindow
 {
+    private static bool IsPinProgram(string name) =>
+        name.StartsWith("pinentry", StringComparison.OrdinalIgnoreCase) || name.StartsWith(PinWindows.Program, StringComparison.OrdinalIgnoreCase);
+
     public int? Find()
     {
         var all = ProcessTable.Snapshot();
-        foreach (var p in all.Where(p => p.Name.StartsWith("pinentry", StringComparison.OrdinalIgnoreCase)))
+        foreach (var p in all.Where(p => IsPinProgram(p.Name)))
         {
             // Some versions of pinentry start another one, so gpg-agent may be its grandparent.
             var parent = p.Parent;
@@ -94,7 +97,7 @@ public sealed class PinentryWindow : IPinWindow
         try
         {
             using var p = Process.GetProcessById(process);
-            if (p.ProcessName.StartsWith("pinentry", StringComparison.OrdinalIgnoreCase)) p.Kill();
+            if (IsPinProgram(p.ProcessName)) p.Kill(); // Blimko's takes the original one, if that is open, with it
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { } // already closed
     }

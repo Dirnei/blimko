@@ -147,6 +147,13 @@ public class DoctorTests
     private static Check Get(DoctorFacts f, string name) => Doctor.Judge(f).Single(c => c.Name == name);
 
     [Fact]
+    public void Pin_window_is_only_mentioned_when_it_is_used()
+    {
+        Assert.DoesNotContain(Doctor.Judge(Good with { PinProgram = @"C:\other\pinentry.exe" }), c => c.Name == "PIN window");
+        Assert.Equal(Verdict.Good, Get(Good with { UsePinWindow = true, PinProgram = @"C:\b\blimko-pin.exe" }, "PIN window").Verdict);
+    }
+
+    [Fact]
     public void Everything_is_good() => Assert.All(Doctor.Judge(Good), c => { Assert.Equal(Verdict.Good, c.Verdict); Assert.Null(c.NextStep); });
 
     public static TheoryData<string, DoctorFacts, Verdict, string> Bad => new()
@@ -155,6 +162,11 @@ public class DoctorTests
         { "Installation", Good with { TaskExists = false }, Verdict.Problem, "blimko install" },
         { "Installation", Good with { StartWithWindows = false, TaskExists = false }, Verdict.Note, "Start with Windows" },
         { "Bridge", Good with { Bridge = null }, Verdict.Problem, "blimko start" },
+        { "PIN window", Good with { UsePinWindow = true, PinProgram = @"C:\b\blimko-pin.exe", PinProblem = "It did not start." }, Verdict.Problem,
+            "remove the line \"pinentry-program C:\\b\\blimko-pin.exe\" from C:\\g\\gpg-agent.conf and run: gpgconf --reload gpg-agent" },
+        { "PIN window", Good with { UsePinWindow = false, PinProgram = @"C:\b\BLIMKO~1.EXE", PinProblem = "It did not start." }, Verdict.Problem, "blimko install" },
+        { "PIN window", Good with { UsePinWindow = true, PinProgram = @"C:\other\pinentry.exe" }, Verdict.Note, "off in Blimko's settings" },
+        { "PIN window", Good with { UsePinWindow = true }, Verdict.Note, "off in Blimko's settings" },
         { "SSH_AUTH_SOCK", Good with { SavedAuthSock = null }, Verdict.Problem, "--replace-ssh-auth-sock" },
         { "SSH_AUTH_SOCK", Good with { SavedAuthSock = @"\\.\pipe\other" }, Verdict.Problem, "--replace-ssh-auth-sock" },
         { "SSH_AUTH_SOCK", Good with { TerminalAuthSock = @"\\.\pipe\other" }, Verdict.Problem, "new terminal" },

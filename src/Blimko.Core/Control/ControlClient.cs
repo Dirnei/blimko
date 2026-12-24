@@ -53,6 +53,32 @@ public sealed class ControlClient(string pipeName) : IAsyncDisposable
         catch (TimeoutException) { return null; }
     }
 
+    /// <summary>
+    /// Says that a PIN window opens in this process and asks which signature requests are open. Returns null when the
+    /// bridge does not answer in time. The PIN window waits for this, so it does not read the history that the
+    /// bridge sends to everyone.
+    /// </summary>
+    public static async Task<WaitingRequest[]?> OpenRequestsAsync(string pipeName, TimeSpan timeout, int process) =>
+        (await AskAsync(pipeName, new(ControlMessage.OpenRequests) { Process = process }, timeout).ConfigureAwait(false))?.Requests;
+
+    public static Task PromptClosedAsync(string pipeName, TimeSpan timeout, int process) => AskAsync(pipeName, new(ControlMessage.PromptClosed) { Process = process }, timeout);
+
+    private static async Task<ControlMessage?> AskAsync(string pipeName, ControlMessage message, TimeSpan timeout)
+    {
+        using var stop = new CancellationTokenSource(timeout);
+        try
+        {
+            await using var pipe = await UserPipe.ConnectAsync(pipeName, (int)timeout.TotalMilliseconds, stop.Token).ConfigureAwait(false);
+            await SendAsync(pipe, message with { Id = 1 }, stop.Token).ConfigureAwait(false);
+            using var reader = new StreamReader(pipe, leaveOpen: true);
+            while (await reader.ReadLineAsync(stop.Token).ConfigureAwait(false) is { } line)
+                if (line.StartsWith($"{{\"type\":\"{ControlMessage.Result}\"") || line.StartsWith($"{{\"type\":\"{ControlMessage.Unsupported}\""))
+                    return JsonSerializer.Deserialize(line, CoreJson.Default.ControlMessage);
+        }
+        catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException or UnauthorizedAccessException or JsonException) { }
+        return null;
+    }
+
     /// <summary>Sends one command on a connection of its own.</summary>
     public static async Task<ControlMessage> SendOnceAsync(string pipeName, ControlMessage message, TimeSpan timeout)
     {

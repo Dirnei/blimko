@@ -40,6 +40,7 @@ internal abstract class Observable : INotifyPropertyChanged
 /// <summary>A switch on the settings page. While a change is running it cannot be used.</summary>
 internal sealed class Switch(string title, string detail, bool on, Func<bool, Task<(bool Ok, string? Text)>> change) : Observable
 {
+    public const string PinWindow = "Use Blimko for the PIN window";
     private bool _on = on, _idle = true;
     private readonly string _usual = detail;
     private string _detail = detail;
@@ -47,7 +48,7 @@ internal sealed class Switch(string title, string detail, bool on, Func<bool, Ta
     public string Title => title;
     /// <summary>Whether this switches a Linux system in WSL and not something in Windows.</summary>
     public bool Wsl { get; init; }
-    public IconRef Icon => Wsl ? new(Symbol.Terminal) { System = title } : new(title == "Notify me" ? Symbol.Bell : Symbol.Power);
+    public IconRef Icon => Wsl ? new(Symbol.Terminal) { System = title } : new(title switch { "Notify me" => Symbol.Bell, PinWindow => Symbol.Lock, _ => Symbol.Power });
     public string FullName => Wsl ? $"Use in {title} (WSL)" : title;
     public override string ToString() => FullName;
     public string Detail { get => _detail; private set => Set(ref _detail, value); }
@@ -107,6 +108,8 @@ internal sealed class MainViewModel : Observable
                 () => _backend.SetAutostart(on), s => s with { StartWithWindows = on })),
             new("Notify me", "When a login fails because the YubiKey is missing or a repair did not help", _settings.Notifications, on => ChangeAsync(
                 () => null, s => s with { Notifications = on })),
+            new(Switch.PinWindow, "It shows which program needs your PIN. GnuPG then uses it for everything, not only for SSH", _settings.UsePinWindow, on => ChangeAsync(
+                () => _backend.SetPinWindow(on), s => s with { UsePinWindow = on })),
         ];
         RefreshSystems();
         EntriesByDay = new ListCollectionView(Entries) { GroupDescriptions = { new PropertyGroupDescription(nameof(EntryView.Day)) } };

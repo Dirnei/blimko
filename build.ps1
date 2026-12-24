@@ -24,7 +24,7 @@ $linux = Start-Job -ArgumentList $PSScriptRoot, $Output {
     if ($LASTEXITCODE -ne 0) { throw 'The WSL helper could not be built.' }
 }
 
-foreach ($p in 'Bridge', 'Cli') {
+foreach ($p in 'Bridge', 'Cli', 'Pin') {
     Invoke-Checked { dotnet publish "$PSScriptRoot\src\Blimko.$p" -c Release -r win-x64 -o "$Output\bin" }
 }
 Invoke-Checked { dotnet publish "$PSScriptRoot\src\Blimko.App" -c Release -r win-x64 --self-contained -o "$Output\app" }

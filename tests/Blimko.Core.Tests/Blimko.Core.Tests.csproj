@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Samples\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\src\Blimko.App\Icons\pin-face.ico;..\..\src\Blimko.App\Icons\tray-touch.ico" Link="Icons\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

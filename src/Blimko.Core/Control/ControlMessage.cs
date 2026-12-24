@@ -34,6 +34,10 @@ public sealed record ControlMessage(string Type)
     public const string State = "state", History = "history", Entry = "entry", Result = "result", Unsupported = "unsupported";
     // To the bridge
     public const string Repair = "repair", Cancel = "cancel", ClearHistory = "clearHistory", ReloadSettings = "reloadSettings", Quit = "quit";
+    /// <summary>The PIN window in Process opens and wants to know all open signature requests. The result has them in Requests.</summary>
+    public const string OpenRequests = "openRequests";
+    /// <summary>The PIN window in Process has closed.</summary>
+    public const string PromptClosed = "promptClosed";
     /// <summary>Only accepted by test instances.</summary>
     public const string Crash = "crash";
 
@@ -43,6 +47,9 @@ public sealed record ControlMessage(string Type)
     public long? RequestId { get; init; }
     public BridgeState? Bridge { get; init; }
     public ActivityEntry[]? Entries { get; init; }
+    /// <summary>Oldest first. Pin is not set here, because the one who asks is the PIN program.</summary>
+    public WaitingRequest[]? Requests { get; init; }
+    public int? Process { get; init; }
     public bool? Ok { get; init; }
     public string? Text { get; init; }
 }

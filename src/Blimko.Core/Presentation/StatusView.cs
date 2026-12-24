@@ -75,10 +75,7 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
                 { Buttons = [new("Wake it up", UserAction.StartBridge, Primary: true), new("Show details", UserAction.ShowLog)] };
         if (s.Waiting is { } w)
         {
-            var who = w.FileSignature ? $"{Who(w.Program, w.System)} wants to sign a file."
-                : w.Server is { } server ? $"{Who(w.Program, w.System)} wants to sign in to {Short(server)}."
-                : w.User is { } user ? $"{Who(w.Program, w.System)} wants to sign in as {user}."
-                : $"{Who(w.Program, w.System)} wants to use your key.";
+            var who = Wish(w, Who(w.Program, w.System)) + ".";
             return w.Pin
                 ? new(Mood.Waiting, "Your key needs you", who + " Enter your PIN in the window that just opened.", "Blimko: enter your PIN. " + who) { Buttons = [new("Cancel request", UserAction.CancelRequest)] }
                 : new(Mood.Waiting, "Your key needs you", who + " Tap your YubiKey if it blinks.", "Blimko: tap your YubiKey if it blinks. " + who);
@@ -101,6 +98,12 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
             return new(Mood.Ready, "SSH uses another agent", "Your YubiKey is ready, but SSH in Windows does not ask Blimko.", "Blimko: your YubiKey is ready, but SSH uses another agent");
         return new(Mood.Ready, "All good!", "Your YubiKey is ready for SSH.", "Blimko: your YubiKey is ready");
     }
+
+    internal static string Wish(WaitingRequest w, string who) =>
+        w.FileSignature ? $"{who} wants to sign a file"
+        : w.Server is { } server ? $"{who} wants to sign in to {Short(server)}"
+        : w.User is { } user ? $"{who} wants to sign in as {user}"
+        : $"{who} wants to use your key";
 
     internal static string Who(string? program, string? system) =>
         (string.IsNullOrEmpty(program) ? "An unknown program" : program) + (system is null ? "" : $" in {system} (WSL)");

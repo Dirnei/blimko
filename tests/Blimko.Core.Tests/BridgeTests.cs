@@ -3,6 +3,7 @@ using Blimko.Core;
 using Blimko.Core.Activity;
 using Blimko.Core.Agent;
 using Blimko.Core.Control;
+using Blimko.Core.Pin;
 
 /// <summary>A real bridge with real pipes under a test name, but with a fake gpg-agent.</summary>
 public sealed class TestBridge : IAsyncDisposable, IAgentWindow, IGnuPg, IPinWindow, IProcessTable
@@ -17,17 +18,21 @@ public sealed class TestBridge : IAsyncDisposable, IAgentWindow, IGnuPg, IPinWin
     };
     public volatile bool AgentRuns = true, CardOk = true;
     public volatile int Pin;
+    public System.Collections.Concurrent.ConcurrentDictionary<int, string> PinProcesses = new();
+    public Action OnClosePin = () => { };
+    public int ClosedPin;
     public bool QuitRemembered;
     public Bridge Bridge { get; }
     public Task<string> Running { get; }
 
-    public TestBridge(bool key = true)
+    public TestBridge(bool key = true, Action<Instance>? before = null)
     {
+        before?.Invoke(Instance);
         Bridge = new(Instance, Parts, new Log(Instance.LogFile, "test"), key);
         Running = Task.Run(Bridge.RunAsync);
     }
 
-    public BridgeParts Parts => new(this, this, this, this, new SshFiles(Instance.DataFolder), () => QuitRemembered = true);
+    public BridgeParts Parts => new(this, this, this, this, new SshFiles(Instance.DataFolder), () => QuitRemembered = true) { ProcessName = id => PinProcesses.GetValueOrDefault(id) };
     public NamedPipeClientStream Connect()
     {
         var c = new NamedPipeClientStream(".", Instance.AgentPipe, PipeDirection.InOut, PipeOptions.Asynchronous);
@@ -63,7 +68,7 @@ public sealed class TestBridge : IAsyncDisposable, IAgentWindow, IGnuPg, IPinWin
     bool IGnuPg.CardPresent() => CardOk;
     bool IGnuPg.WaitForAgent(TimeSpan t) => AgentRuns;
     int? IPinWindow.Find() => Pin == 0 ? null : Pin;
-    void IPinWindow.Close(int process) => Pin = 0;
+    void IPinWindow.Close(int process) { (Pin, ClosedPin) = (0, process); OnClosePin(); }
     ProcessEntry? IProcessTable.Find(int id) => new Blimko.Core.Windows.ProcessTable().Find(id);
 
     public async ValueTask DisposeAsync()
@@ -77,6 +82,70 @@ public sealed class TestBridge : IAsyncDisposable, IAgentWindow, IGnuPg, IPinWin
 public class BridgeTests
 {
     private static byte[] Login => SignRequestTests.Recorded("20.04")[1];
+
+    [Fact]
+    public async Task Pin_program_learns_all_open_requests_and_no_others()
+    {
+        await using var b = new TestBridge();
+        Task<WaitingRequest[]?> Open() => ControlClient.OpenRequestsAsync(b.Instance.ControlPipe, TimeSpan.FromSeconds(5), Environment.ProcessId);
+        Assert.Empty((await Open())!);
+
+        using var answer = new ManualResetEventSlim();
+        b.OnQuery = m => { answer.Wait(10_000); return AgentMessage.FailureReply; };
+        await using var first = b.Connect();
+        var one = TestBridge.Ask(first, Login);
+        WaitingRequest[] open = [];
+        for (var i = 0; i < 50 && open.Length < 1; i++) { open = (await Open())!; await Task.Delay(100); }
+        var r = Assert.Single(open);
+        Assert.Equal((false, false), (r.Pin, r.FileSignature));
+        Assert.NotNull(r.Program);
+        Assert.NotNull(r.User);
+
+        await using var second = b.Connect();
+        var two = TestBridge.Ask(second, Login);
+        for (var i = 0; i < 50 && open.Length < 2; i++) { open = (await Open())!; await Task.Delay(100); }
+        Assert.Equal(2, open.Length);
+        Assert.True(open[0].Id < open[1].Id);
+
+        answer.Set();
+        await Task.WhenAll(one, two);
+        Assert.Empty((await Open())!);
+    }
+
+    [Fact]
+    public async Task Stopped_bridge_does_not_delay_the_pin_window()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Null(await ControlClient.OpenRequestsAsync("blimko-nobody-" + Guid.NewGuid().ToString("N"), TimeSpan.FromMilliseconds(150), Environment.ProcessId));
+        Assert.InRange(watch.ElapsedMilliseconds, 0, 1000); // generous, because the tests run in parallel
+    }
+
+    [Fact]
+    public async Task Bridge_that_does_not_answer_does_not_delay_the_pin_window()
+    {
+        var name = "blimko-silent-" + Guid.NewGuid().ToString("N");
+        await using var silent = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        Assert.Null(await ControlClient.OpenRequestsAsync(name, TimeSpan.FromMilliseconds(150), Environment.ProcessId).WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public async Task Long_history_does_not_delay_the_pin_window()
+    {
+        await using var full = new TestBridge(before: i =>
+        {
+            var history = new History(i.HistoryFile);
+            for (var n = 0; n < 500; n++) history.Add(new(EntryKind.Login, DateTimeOffset.UnixEpoch) { Program = "Git", Server = "a-server-with-a-long-name.example.com", User = "git", ProgramFile = new string('x', 100) });
+        });
+        await ControlClient.OpenRequestsAsync(full.Instance.ControlPipe, TimeSpan.FromSeconds(5), Environment.ProcessId);
+        var times = new List<long>();
+        for (var i = 0; i < 9; i++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.NotNull(await ControlClient.OpenRequestsAsync(full.Instance.ControlPipe, TimeSpan.FromSeconds(5), Environment.ProcessId));
+            times.Add(watch.ElapsedMilliseconds);
+        }
+        Assert.InRange(times.Order().ElementAt(4), 0, 150);
+    }
 
     [Fact]
     public async Task Requests_and_answers_pass_unchanged()
@@ -169,6 +238,91 @@ public class BridgeTests
         Assert.Equal(TestBridge.OneKey, await TestBridge.Ask(c, TestBridge.List));
         Assert.Equal(0, b.Restarts);
         Assert.False((await b.Send(new(ControlMessage.Cancel) { RequestId = waiting.Id })).Ok);
+    }
+
+    [Fact]
+    public async Task Reported_pin_window_shows_the_request_until_it_closes_and_can_be_cancelled()
+    {
+        await using var b = new TestBridge();
+        using var answer = new ManualResetEventSlim();
+        b.OnQuery = m => { answer.Wait(10_000); return AgentMessage.FailureReply; };
+        b.OnClosePin = answer.Set;
+        await using var c = b.Connect();
+        var login = TestBridge.Ask(c, Login);
+        await b.State(s => s.Waiting is not null); // after two seconds, because no window is known
+        b.PinProcesses[4711] = "blimko-pin.exe";
+        Assert.Single((await ControlClient.OpenRequestsAsync(b.Instance.ControlPipe, TimeSpan.FromSeconds(5), 4711))!);
+        Assert.True((await b.State(s => s.Waiting is { Pin: true })).Waiting!.Pin);
+
+        await ControlClient.PromptClosedAsync(b.Instance.ControlPipe, TimeSpan.FromSeconds(5), 4711);
+        await b.State(s => s.Waiting is { Pin: false });
+        await ControlClient.OpenRequestsAsync(b.Instance.ControlPipe, TimeSpan.FromSeconds(5), 4711);
+        var waiting = (await b.State(s => s.Waiting is { Pin: true })).Waiting!;
+
+        Assert.True((await b.Send(new(ControlMessage.Cancel) { RequestId = waiting.Id })).Ok);
+        Assert.Equal(4711, b.ClosedPin);
+        await login;
+        Assert.Equal(EntryResult.Cancelled, b.Entries.Last(e => e.Kind == EntryKind.Login).Result);
+    }
+
+    [Fact]
+    public async Task Pin_window_names_the_open_request_and_reports_itself()
+    {
+        await using var b = new TestBridge();
+        b.PinProcesses[Environment.ProcessId] = "blimko-pin.exe";
+        using var answer = new ManualResetEventSlim();
+        b.OnQuery = m => { answer.Wait(20_000); return AgentMessage.FailureReply; };
+        await using var c = b.Connect();
+        var login = TestBridge.Ask(c, Login);
+        await b.State(s => s.Waiting is not null);
+
+        var (others, fails) = (false, false);
+        PromptText? seen = null;
+        BridgeState? during = null;
+        var window = new PromptReason((_, text, _) =>
+        {
+            seen = text;
+            during = b.State(s => s.Waiting is { Pin: true }).Result;
+            return fails ? throw new InvalidOperationException() : new(PromptResult.Cancelled);
+        }, b.Instance.ControlPipe, () => others ? throw new IOException() : false);
+        var pin = new Prompt { Description = "Please unlock the card", Label = "PIN" };
+
+        Assert.Equal(PromptResult.Cancelled, window.Ask(pin, default).Result);
+        Assert.Contains(" wants to sign in ", seen!.Heading);
+        window.WaitUntilReported();
+        await b.State(s => s.Waiting is { Pin: false });
+
+        others = true; // cannot be found out, so nothing is certain
+        window.Ask(pin, default);
+        Assert.Equal("Your PIN is needed", seen.Heading);
+
+        fails = true; // a failed window is reported as closed too
+        Assert.Throws<InvalidOperationException>(() => window.Ask(pin, default));
+        window.WaitUntilReported();
+        await b.State(s => s.Waiting is { Pin: false });
+        answer.Set();
+        await login;
+    }
+
+    [Fact]
+    public void Report_of_a_crashed_or_foreign_program_does_not_count()
+    {
+        var names = new Dictionary<int, string> { [1] = "blimko-pin.exe", [2] = "notepad.exe" };
+        var pins = new PinWindows(new NoWindow(), id => names.GetValueOrDefault(id));
+        pins.Opened(2);
+        Assert.Null(pins.Find());
+        pins.Opened(1);
+        Assert.Equal(1, pins.Find());
+        pins.Closed(2);
+        Assert.Equal(1, pins.Find());
+        names.Remove(1);
+        Assert.Null(pins.Find());
+    }
+
+    private sealed class NoWindow : IPinWindow
+    {
+        public int? Find() => null;
+        public void Close(int process) { }
     }
 
     [Fact]

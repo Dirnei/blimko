@@ -62,6 +62,56 @@ internal static unsafe partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool QueryFullProcessImageNameW(nint process, uint flags, char* name, ref uint size);
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AllowSetForegroundWindow(uint process);
+
+    public const int ExtendedLimits = 9;
+    public const uint KillOnJobClose = 0x2000;
+
+    /// <summary>JOBOBJECT_EXTENDED_LIMIT_INFORMATION; only the flags are used.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct JobLimits
+    {
+        public long ProcessTime, JobTime;
+        public uint Flags;
+        public nuint MinWorkingSet, MaxWorkingSet;
+        public uint ActiveProcesses;
+        public nuint Affinity;
+        public uint Priority, Scheduling;
+        public fixed ulong IoCounters[6];
+        public nuint ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
+    }
+
+    [LibraryImport("kernel32.dll")]
+    public static partial nint CreateJobObjectW(nint attributes, nint name);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetInformationJobObject(nint job, int kind, void* data, uint size);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AssignProcessToJobObject(nint job, nint process);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ObjectAttributes { public uint Length; public nint Root; public UnicodeString* Name; public uint Attributes; public nint Security, Quality; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DirectoryEntry { public UnicodeString Name, Type; }
+
+    [LibraryImport("ntdll.dll")]
+    public static partial int NtOpenDirectoryObject(out nint handle, uint access, ObjectAttributes* attributes);
+
+    [LibraryImport("ntdll.dll")]
+    public static partial int NtQueryDirectoryObject(nint handle, void* buffer, uint size, [MarshalAs(UnmanagedType.U1)] bool single, [MarshalAs(UnmanagedType.U1)] bool restart, ref uint position, out uint written);
+
+    [LibraryImport("iphlpapi.dll")]
+    public static partial uint GetExtendedTcpTable(byte* table, ref uint size, [MarshalAs(UnmanagedType.Bool)] bool sorted, uint family, int kind, uint reserved);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial uint GetShortPathNameW(char* path, char* result, uint size);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct UnicodeString { public ushort Length, MaximumLength; public char* Buffer; }
 

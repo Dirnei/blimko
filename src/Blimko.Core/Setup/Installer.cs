@@ -13,7 +13,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
     /// <param name="source">A folder with "bin" and "app", as the build script creates it.</param>
     public async Task<bool> InstallAsync(string source, IWslHost wsl)
     {
-        foreach (var f in new[] { @"bin\blimko.exe", @"bin\blimko-bridge.exe", @"app\BlimkoApp.exe" })
+        foreach (var f in new[] { @"bin\blimko.exe", @"bin\blimko-bridge.exe", @"bin\blimko-pin.exe", @"app\BlimkoApp.exe" })
             if (!File.Exists(Path.Combine(source, f)))
             {
                 say($"{Path.Combine(source, f)} is missing. Run install from the complete Blimko folder.");
@@ -125,6 +125,9 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
             say(r.Ok ? $"Removed from {name}." : $"{name}: {r.Message}");
             ok &= r.Ok;
         }
+
+        // First, because gpg-agent could not ask for the PIN any more without the program.
+        if (PinSetup.For(instance).SwitchOff() is { } pin) { say(pin); ok = false; }
 
         if (_registry.SetAutostart(false) is { } problem) { say(problem); ok = false; }
         await Starter.StopAsync(instance).ConfigureAwait(false);

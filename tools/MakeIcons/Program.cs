@@ -21,14 +21,24 @@ foreach (var mood in new[] { "ready", "touch", "missing", "asleep" })
 }
 Save(Path.Combine(target, "blimko.ico"), [.. small.Append(256).Select(s => Render(Path.Combine(logos, s < 40 ? "tray-ready.svg" : "blimko-icon.svg"), s))]);
 
+// Beside the heading of the PIN window, for screens from 100% to 300%.
+Save(Path.Combine(target, "pin-face.ico"), [.. new[] { 76, 95, 114, 133, 152, 190, 228 }.Select(s => Render(Path.Combine(logos, "blimko-touch.svg"), s, tile: true))]);
+
 if (args.Length > 2) Preview(args[2]);
 
-static BitmapSource Render(string svg, int size)
+static BitmapSource Render(string svg, int size, bool tile = false)
 {
     var (drawing, box) = SvgDrawing.Read(File.ReadAllText(svg));
     var visual = new DrawingVisual();
     using (var dc = visual.RenderOpen())
     {
+        if (tile)
+        {
+            dc.PushTransform(new ScaleTransform(size / 76.0, size / 76.0));
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(0xff, 0xd2, 0x3f)), null, new(0, 0, 76, 76), 16, 16);
+            dc.PushTransform(new MatrixTransform(60 / 76.0, 0, 0, 60 / 76.0, 8, 8));
+            dc.PushTransform(new ScaleTransform(76.0 / size, 76.0 / size));
+        }
         dc.PushTransform(new MatrixTransform(size / box.Width, 0, 0, size / box.Height, -box.X * size / box.Width, -box.Y * size / box.Height));
         dc.DrawDrawing(drawing);
     }
@@ -40,7 +50,7 @@ static BitmapSource Render(string svg, int size)
 static void Save(string file, BitmapSource[] images)
 {
     using var w = new BinaryWriter(File.Create(file));
-    var data = images.Select(i => i.PixelWidth == 256 ? Png(i) : Dib(i)).ToArray();
+    var data = images.Select(i => i.PixelWidth > 48 ? Png(i) : Dib(i)).ToArray();
     w.Write((short)0); w.Write((short)1); w.Write((short)images.Length);
     var offset = 6 + 16 * images.Length;
     for (var i = 0; i < images.Length; i++)

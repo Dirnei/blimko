@@ -4,6 +4,7 @@
     <Project Path="src/Blimko.Bridge/Blimko.Bridge.csproj" />
     <Project Path="src/Blimko.Cli/Blimko.Cli.csproj" />
     <Project Path="src/Blimko.Core/Blimko.Core.csproj" />
+    <Project Path="src/Blimko.Pin/Blimko.Pin.csproj" />
     <Project Path="src/Blimko.Wsl/Blimko.Wsl.csproj" />
   </Folder>
   <Folder Name="/tests/">

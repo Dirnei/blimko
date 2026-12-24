@@ -11,6 +11,32 @@ public interface IPinWindow
     void Close(int process);
 }
 
+/// <summary>
+/// Knows Blimko's own PIN window because it reports itself, and looks for others. A report only counts while the
+/// process is there, so a window that crashed is not waited for.
+/// </summary>
+public sealed class PinWindows(IPinWindow others, Func<int, string?> nameOf) : IPinWindow
+{
+    /// <summary>The program file without its extension.</summary>
+    public const string Program = "blimko-pin";
+    private volatile int _open;
+
+    public void Opened(int process) => _open = process;
+    public void Closed(int process) => Interlocked.CompareExchange(ref _open, 0, process);
+
+    public int? Find()
+    {
+        if (_open is not 0 and var open)
+        {
+            if (nameOf(open) is { } name && name.StartsWith(Program, StringComparison.OrdinalIgnoreCase)) return open;
+            Closed(open);
+        }
+        return others.Find();
+    }
+
+    public void Close(int process) => others.Close(process);
+}
+
 /// <summary>Who asks, as far as it is known.</summary>
 public sealed record Requester(string? Program, string? StartedBy, string? System, string? User, string? Server)
 {
@@ -78,9 +104,18 @@ public sealed class RequestTracker(TimeProvider time, IPinWindow pins)
             var pin = pins.Find() is not null;
             if (pin) r.Quiet = time.GetUtcNow(); // the time the user needs for the PIN does not count
             else if (time.GetUtcNow() - r.Quiet < Patience) return null;
-            return new(r.Id, pin, r.Who.Program, r.Who.System, r.Who.User, r.Who.Server, r.What.Kind == SignKind.File);
+            return Describe(r, pin);
         }
     }
+
+    /// <summary>All open requests, oldest first.</summary>
+    public WaitingRequest[] Open()
+    {
+        lock (_lock) return [.. _open.Select(r => Describe(r, pin: false))];
+    }
+
+    private static WaitingRequest Describe(Request r, bool pin) =>
+        new(r.Id, pin, r.Who.Program, r.Who.System, r.Who.User, r.Who.Server, r.What.Kind == SignKind.File);
 
     /// <summary>Closes the PIN window of the request. gpg-agent then answers with a failure and keeps running.</summary>
     public bool Cancel(long id)

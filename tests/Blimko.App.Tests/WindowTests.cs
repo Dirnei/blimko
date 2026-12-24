@@ -25,6 +25,8 @@ internal sealed class FakeBackend : IBackend
     public string? AutostartProblem;
     public Task<ControlMessage> SendAsync(ControlMessage m) { Sent.Add(m); return Task.FromResult(new ControlMessage(ControlMessage.Result) { Ok = true, Text = m.Type == ControlMessage.Repair ? "gpg-agent was restarted" : null }); }
     public void StartBridge() => Calls.Add("start");
+    public string? PinProblem;
+    public string? SetPinWindow(bool on) { Calls.Add("pin window " + on); return PinProblem; }
     public string? SetAutostart(bool on) { Calls.Add("autostart " + on); return AutostartProblem; }
     public string[] Installed = ["Debian", "Ubuntu-22.04"];
     public string[] WslSystems() => Installed;
@@ -220,14 +222,15 @@ public sealed class WindowTests : IDisposable
     {
         var model = Model();
         foreach (var s in model.Switches) { s.On = !s.On; await s.Applied; }
-        Assert.Equal(["autostart False", "Debian True", "Ubuntu-22.04 True"], _backend.Calls);
+        Assert.Equal(["autostart False", "pin window True", "Debian True", "Ubuntu-22.04 True"], _backend.Calls);
         var saved = Settings.Load(_instance);
         Assert.False(saved.StartWithWindows);
         Assert.False(saved.Notifications);
         Assert.False(model.Notifications);
+        Assert.True(saved.UsePinWindow);
         Assert.Equal(["Debian", "Ubuntu-22.04"], saved.WslSystems);
         Assert.Equal(["YubiKey", "GPG agent", "Windows SSH", "Debian", "Ubuntu-22.04"], model.View.Rows.Select(r => r.Name));
-        Assert.Equal(4, _backend.Sent.Count(m => m.Type == ControlMessage.ReloadSettings));
+        Assert.Equal(5, _backend.Sent.Count(m => m.Type == ControlMessage.ReloadSettings));
     });
 
     [Fact]
@@ -247,6 +250,15 @@ public sealed class WindowTests : IDisposable
         await start.Applied;
         Assert.True(start.On);
         Assert.True(Settings.Load(_instance).StartWithWindows);
+
+        _backend.PinProblem = "It does not work on this PC.";
+        var pin = Model().Switches.Single(s => s.Title == "Use Blimko for the PIN window");
+        Assert.False(pin.On); // off until the user wants it
+        pin.On = true;
+        await pin.Applied;
+        Assert.False(pin.On);
+        Assert.Equal("It does not work on this PC.", pin.Detail);
+        Assert.False(Settings.Load(_instance).UsePinWindow);
     });
 
     [Fact]
