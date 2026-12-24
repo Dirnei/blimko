@@ -1,0 +1,66 @@
+# Design
+
+## Context
+
+The prototype results are in `docs/decisions.md`. Most important here: Velopack ends every program running from its folder during an update, a program outside it survives, and its documentation mentions only size and SHA1 checks for packages. SignPath Foundation decides itself whether to accept a project and needs an existing release first.
+
+## Goals / Non-Goals
+
+**Goals:**
+- A stolen GitHub account alone is not enough to deliver code to users.
+- Making a release takes a few minutes and one command after the tag.
+
+**Non-Goals:**
+- Silent updates, a beta channel, ARM64 and an MSI package.
+
+## Decisions
+
+### Velopack for setup and app updates
+It offers setup, delta updates, release notes and an official .NET library, and separates checking, downloading and installing. A self-written updater was rejected because replacing running programs has many special cases. winget alone was rejected because it does not tell users about updates.
+
+The package ID is `Blimko`, so the app moves to `%LOCALAPPDATA%\Blimko`. The old `app` folder of the first version is removed after a successful start.
+
+### Bridge, commands and WSL helper are updated by Blimko
+The package contains the files for the fixed `bin` folder. After Velopack has updated the app, the app:
+1. waits until the bridge reports no open request,
+2. stops the bridge and renames the old files, which Windows allows even for running programs,
+3. copies the new files and starts the bridge,
+4. checks that it answers, or renames the old files back.
+
+Old files are deleted at the next start. The WSL helper is replaced the same way in each switched-on system. App and bridge support the previous protocol version, so a mix during the update or after an undo works.
+
+### Own signature on top
+Each release contains `checksums.txt` with version, file names and SHA-256 values, and a signature of it in the format of `ssh-keygen -Y sign`. The format is documented, can be made with a key on a YubiKey, and users can check it with a tool that Windows already has. The app verifies the signature and the downloaded package before it hands over to Velopack.
+
+Two public keys are built in: the daily one and a spare one kept offline, so a lost key does not end updates. The release keys are separate from the maintainer's login key. Alternatives: relying on the Windows signature was rejected, because SignPath's certificate is shared by many projects. Signing inside GitHub Actions was rejected, because a stolen account could then sign.
+
+### Release steps
+1. A tag `v1.3.0` starts the workflow: test, build, package, checksums, draft release.
+2. The maintainer runs `release.ps1 v1.3.0`. It downloads the draft, shows commit and checksums, signs, uploads the signature and publishes after a confirmation.
+3. The winget manifest is created and submitted by the maintainer.
+
+Workflow actions are pinned to commit IDs and get only the rights they need.
+
+### Setup reuses the install logic
+Velopack's install hook must finish within 30 seconds and shows no window. It therefore only does the steps without questions. Open points, such as an existing `SSH_AUTH_SOCK`, are asked by the app at its first start. The uninstall hook runs the same code as `blimko uninstall`.
+
+### Windows code signing comes last
+The first releases are not signed for Windows, so SmartScreen may warn. The README says this openly. Once SignPath accepts the project, signing is added to the workflow before packaging. The change is complete without it.
+
+## Risks / Trade-offs
+
+- [SmartScreen or antivirus blocks unsigned files] → Openly documented, winget as a second way, SignPath as soon as possible.
+- [Both release keys are lost] → Users have to install a new version by hand. The spare key is stored in a different place.
+- [A signed release has a serious bug] → Publish a higher version. Older versions are refused as updates by design.
+- [Velopack changes its behaviour] → The version is pinned, and a test updates between two real packages while helpers run.
+- [winget updates while Blimko runs] → Goes through the same setup program and the same steps for the bridge; tested separately.
+- [GitHub sees the user's IP address during the check] → Stated in the settings and README, and can be switched off.
+
+## Migration Plan
+
+1. Create the public repository, choose the licence and create both release keys. These are steps for the user.
+2. Publish 0.1.0 and install it over the version built from source.
+3. Publish 0.1.1 and update through the app.
+4. Submit to winget, then apply at SignPath.
+
+Rollback for a user: run the setup program of an earlier release.
