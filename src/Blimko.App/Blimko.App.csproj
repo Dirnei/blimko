@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>BlimkoApp</AssemblyName>
+    <RootNamespace>Blimko.App</RootNamespace>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationIcon>Icons\blimko.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>Blimko.App.Program</StartupObject>
+    <!-- WPF's own light and dark theme is still marked as a preview. -->
+    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Blimko.Core\Blimko.Core.csproj" />
+    <InternalsVisibleTo Include="Blimko.App.Tests" />
+    <EmbeddedResource Include="Icons\tray-*.ico" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\assets\logo\blimko-*.svg" LogicalName="%(Filename)%(Extension)" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,159 @@
+using System.Diagnostics;
+using Blimko.Core.Control;
+
+namespace Blimko.Core.Setup;
+
+/// <summary>Asks a yes or no question. Returns null when nobody can be asked.</summary>
+public delegate bool? Ask(string question);
+
+public sealed class Installer(Instance instance, Action<string> say, Ask ask)
+{
+    private readonly UserRegistry _registry = new(instance);
+
+    /// <param name="source">A folder with "bin" and "app", as the build script creates it.</param>
+    public async Task<bool> InstallAsync(string source, IWslHost wsl)
+    {
+        foreach (var f in new[] { @"bin\blimko.exe", @"bin\blimko-bridge.exe", @"app\BlimkoApp.exe" })
+            if (!File.Exists(Path.Combine(source, f)))
+            {
+                say($"{Path.Combine(source, f)} is missing. Run install from the complete Blimko folder.");
+                return false;
+            }
+
+        var settings = Settings.Load(instance);
+        if (!string.Equals(Path.GetFullPath(source).TrimEnd('\\'), instance.ProgramFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            BridgeTask.Remove(instance); // it would start the old bridge again while the files are replaced
+            await Starter.StopAsync(instance).ConfigureAwait(false);
+            Copy(Path.Combine(source, "bin"), instance.BinFolder);
+            Copy(Path.Combine(source, "app"), instance.AppFolder);
+        }
+        say("Installed to " + instance.ProgramFolder);
+
+        settings = TakeOverAuthSock(settings);
+        settings.Save(instance);
+
+        if (_registry.SetAutostart(settings.StartWithWindows) is { } problem)
+        {
+            say(problem);
+            return false;
+        }
+
+        Starter.StartBridge(instance);
+        if (await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(10)).ConfigureAwait(false) is null)
+        {
+            say($"The bridge did not start. The reason may be in {instance.LogFile}");
+            return false;
+        }
+        Starter.StartApp(instance);
+
+        foreach (var name in settings.WslSystems)
+            say(new WslSetup(instance, wsl).SwitchOn(name) is { Ok: false } r ? $"{name}: {r.Message}" : $"{name} was updated.");
+
+        say("Blimko is running. Run \"blimko doctor\" if SSH does not work.");
+        return true;
+    }
+
+    private Settings TakeOverAuthSock(Settings settings)
+    {
+        var now = _registry.EffectiveAuthSock;
+        if (now == instance.AgentPipePath) return settings;
+        if (!string.IsNullOrEmpty(now))
+        {
+            var yes = ask($"SSH_AUTH_SOCK is set to {now}, so SSH uses another agent.\nLet SSH use Blimko instead? \"blimko uninstall\" brings the old value back.");
+            if (yes != true)
+            {
+                say($"""
+                    SSH_AUTH_SOCK stays as it is, so SSH does not use Blimko by itself. There are two ways to use it:
+                      In one PowerShell window:  $env:SSH_AUTH_SOCK = '{instance.AgentPipePath}'
+                      For one server, in .ssh\config:  IdentityAgent {instance.AgentPipePath}
+                    """);
+                if (yes is null) say("To switch without a question, run: blimko install --replace-ssh-auth-sock");
+                return settings;
+            }
+        }
+        settings = settings with { PreviousAuthSock = _registry.UserAuthSock };
+        _registry.UserAuthSock = instance.AgentPipePath;
+        say("SSH uses Blimko now. Programs that are already open have to be restarted, terminals too.");
+        return settings;
+    }
+
+    public async Task<bool> UninstallAsync(IWslHost wsl)
+    {
+        var settings = Settings.Load(instance);
+        var ok = true;
+
+        foreach (var name in settings.WslSystems)
+        {
+            var r = new WslSetup(instance, wsl).SwitchOff(name);
+            say(r.Ok ? $"Removed from {name}." : $"{name}: {r.Message}");
+            ok &= r.Ok;
+        }
+
+        if (_registry.SetAutostart(false) is { } problem) { say(problem); ok = false; }
+        await Starter.StopAsync(instance).ConfigureAwait(false);
+
+        if (_registry.UserAuthSock == instance.AgentPipePath)
+        {
+            _registry.UserAuthSock = settings.PreviousAuthSock;
+            say(settings.PreviousAuthSock is { } old ? $"SSH_AUTH_SOCK is {old} again." : "SSH_AUTH_SOCK was removed.");
+        }
+        _registry.RemoveAll();
+
+        if (!ok)
+        {
+            say("The files stay, so that you can run uninstall again.");
+            return false;
+        }
+        if (Directory.Exists(instance.DataFolder)) Directory.Delete(instance.DataFolder, true);
+        RemovePrograms();
+        say("Blimko was removed.");
+        return true;
+    }
+
+    /// <summary>A running program cannot delete itself, so a command does the rest a moment later.</summary>
+    private void RemovePrograms()
+    {
+        if (!Directory.Exists(instance.ProgramFolder)) return;
+        try { Directory.Delete(instance.ProgramFolder, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                $"/d /c \"for /l %i in (1,1,10) do if exist \"{instance.ProgramFolder}\" (ping -n 2 127.0.0.1 >nul & rmdir /s /q \"{instance.ProgramFolder}\")\"")
+            { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+        }
+    }
+
+    /// <summary>
+    /// Makes the target the same as the source. A program that is in use, such as blimko.exe serving WSL,
+    /// cannot be overwritten, but it can be renamed.
+    /// </summary>
+    internal static void Copy(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        foreach (var old in Directory.EnumerateFiles(target, "*.old-*", SearchOption.AllDirectories)) TryDelete(old);
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var to = Path.Combine(target, Path.GetRelativePath(source, file));
+            keep.Add(to);
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            SetAside(to);
+            File.Copy(file, to);
+        }
+        foreach (var file in Directory.GetFiles(target, "*", SearchOption.AllDirectories))
+            if (!keep.Contains(file) && !file.Contains(".old-")) SetAside(file);
+    }
+
+    private static void SetAside(string file)
+    {
+        if (!File.Exists(file) || TryDelete(file)) return;
+        File.Move(file, $"{file}.old-{Guid.NewGuid():N}");
+    }
+
+    private static bool TryDelete(string file)
+    {
+        try { File.Delete(file); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+}

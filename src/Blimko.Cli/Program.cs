@@ -1,0 +1,127 @@
+using System.IO.Pipes;
+using System.Text;
+using Blimko.Core;
+using Blimko.Core.Agent;
+using Blimko.Core.Control;
+using Blimko.Core.Presentation;
+using Blimko.Core.Setup;
+
+const string Usage = """
+    Blimko connects your YubiKey to SSH on Windows and WSL.
+
+      blimko install     Install or update Blimko for you and start it
+          --replace-ssh-auth-sock   Let SSH use Blimko even if it uses another agent now
+          --keep-ssh-auth-sock      Leave SSH_AUTH_SOCK alone if it is set
+      blimko uninstall   Stop and remove Blimko
+      blimko start       Start Blimko again after Quit
+      blimko status      Show whether SSH can use your YubiKey
+      blimko doctor      Look for problems and say how to fix them
+    """;
+
+try
+{
+    var instance = Instance.FromArgs(ref args);
+    if (args is ["relay", ..]) return await RelayAsync(instance, args);
+    Console.OutputEncoding = Encoding.UTF8;
+    return args switch
+    {
+        ["install", .. var o] when o.All(x => x is "--replace-ssh-auth-sock" or "--keep-ssh-auth-sock") => await InstallAsync(instance, o),
+        ["uninstall"] => await new Installer(instance, Console.WriteLine, _ => null).UninstallAsync(new WslHost()) ? 0 : 1,
+        ["start"] => await StartAsync(instance),
+        ["status"] => await StatusAsync(instance),
+        ["doctor"] => await DoctorAsync(instance),
+        [] or ["--help" or "-h" or "help"] => Say(Usage, 0),
+        ["--version"] => Say(Log.Version, 0),
+        _ => Say("Unknown command.\n\n" + Usage, 2),
+    };
+}
+catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+{
+    Console.Error.WriteLine(e.Message);
+    return 1;
+}
+
+static int Say(string text, int code)
+{
+    Console.WriteLine(text);
+    return code;
+}
+
+static async Task<int> InstallAsync(Instance instance, string[] options)
+{
+    Ask ask = question =>
+    {
+        if (options.Contains("--replace-ssh-auth-sock")) return true;
+        if (options.Contains("--keep-ssh-auth-sock")) return false;
+        if (Console.IsInputRedirected) return null;
+        Console.Write(question + " [y/n] ");
+        return Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes";
+    };
+    // blimko.exe lies in "bin"; the folder above has everything.
+    var source = Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd('\\'))!;
+    return await new Installer(instance, Console.WriteLine, ask).InstallAsync(source, new WslHost()) ? 0 : 1;
+}
+
+static async Task<int> StartAsync(Instance instance)
+{
+    if (!File.Exists(instance.BridgeExe)) return Say("Blimko is not installed. Run: blimko install", 1);
+    Starter.StartBridge(instance);
+    Starter.StartApp(instance);
+    return await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(10)) is null
+        ? Say($"The bridge did not start. The reason may be in {instance.LogFile}", 1) : Say("Blimko is running.", 0);
+}
+
+static async Task<int> StatusAsync(Instance instance)
+{
+    var state = await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(3));
+    var view = StatusView.From(state, Settings.Load(instance).WslSystems);
+    Console.WriteLine($"{view.Title} {view.Text}");
+    foreach (var row in view.Rows) Console.WriteLine($"  {row.Name,-14}{row.Value}");
+    return state is { Agent: AgentState.Running, KeyPresent: true } ? 0 : 1;
+}
+
+static async Task<int> DoctorAsync(Instance instance)
+{
+    var checks = Doctor.Judge(await DoctorProbe.CollectAsync(instance, new WslHost())).ToList();
+    foreach (var c in checks)
+    {
+        Console.WriteLine($"{c.Verdict switch { Verdict.Good => "ok     ", Verdict.Note => "note   ", _ => "PROBLEM" }}  {c.Name}: {c.Text}");
+        if (c.NextStep is { } next) Console.WriteLine($"         -> {next}");
+    }
+    var problems = checks.Count(c => c.Verdict == Verdict.Problem);
+    Console.WriteLine(problems switch { 0 => "\nNo problems found.", 1 => "\nOne problem found.", _ => $"\n{problems} problems found." });
+    return problems == 0 ? 0 : 1;
+}
+
+// Started by the helper in WSL for every connection: standard input and output are the ssh client.
+static async Task<int> RelayAsync(Instance instance, string[] args)
+{
+    string Option(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : "";
+    await using var pipe = new NamedPipeClientStream(".", instance.AgentPipe, PipeDirection.InOut, PipeOptions.Asynchronous);
+    try { await pipe.ConnectAsync(2000); }
+    catch (TimeoutException) { return 1; }
+
+    await pipe.WriteAsync(new RemoteOrigin(Option("--system"), Option("--program"), Option("--home")).ToMessage());
+    if (await AgentMessage.ReadAsync(pipe) is null) return 1;
+
+    await using var input = Console.OpenStandardInput();
+    await using var output = Console.OpenStandardOutput();
+    var requests = CopyAsync(input, pipe);
+    var replies = CopyAsync(pipe, output);
+    await Task.WhenAny(requests, replies); // either side may end the connection
+    return 0;
+
+    static async Task CopyAsync(Stream from, Stream to)
+    {
+        var buffer = new byte[16 * 1024];
+        try
+        {
+            for (int n; (n = await from.ReadAsync(buffer)) > 0;)
+            {
+                await to.WriteAsync(buffer.AsMemory(0, n));
+                await to.FlushAsync();
+            }
+        }
+        catch (IOException) { }
+    }
+}
