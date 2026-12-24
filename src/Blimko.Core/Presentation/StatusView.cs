@@ -56,12 +56,12 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
         Rows =
         [
             s is null ? new("YubiKey", "", "Unknown", Bad: true)
-                : s.KeyPresent ? new("YubiKey", "Plugged in", s.Problem == Repairer.KeyNotFound ? "Not answering" : "Ready", s.Problem == Repairer.KeyNotFound)
-                : new("YubiKey", s.KeyLastSeen is { } t ? $"Last seen {t.ToLocalTime():HH:mm}" : "Not seen since Blimko started", "Not found", Bad: true),
-            s is null ? new("GPG agent", "GnuPG", "Unknown", Bad: true)
-                : new("GPG agent", "GnuPG", s.Agent switch { AgentState.Running => "Running", AgentState.NotRunning => "Not running", _ => "Not answering" }, s.Agent != AgentState.Running),
-            otherAgent ? new("Windows SSH", "SSH_AUTH_SOCK points to another agent. To change that, run: blimko install", "Not connected", Bad: true)
-                : new("Windows SSH", "Used by ssh, Git and VS Code", s is null ? "Not connected" : "Connected", s is null),
+                : s.KeyPresent ? new("YubiKey", "", s.Problem == Repairer.KeyNotFound ? "Not answering" : "Ready", s.Problem == Repairer.KeyNotFound)
+                : new("YubiKey", s.KeyLastSeen is { } t ? $"Last seen {t.ToLocalTime():HH:mm}" : "", "Not found", Bad: true),
+            s is null ? new("GPG agent", "", "Unknown", Bad: true)
+                : new("GPG agent", "", s.Agent switch { AgentState.Running => "Running", AgentState.NotRunning => "Not running", _ => "Not answering" }, s.Agent != AgentState.Running),
+            otherAgent ? new("Windows SSH", "SSH_AUTH_SOCK points to another agent", "Not connected", Bad: true)
+                : new("Windows SSH", "", s is null ? "Not connected" : "Connected", s is null),
             .. wslSystems.Select(w => new StatusRow(w, "", s is null ? "Not connected" : "Switched on", s is null) { Wsl = true }),
         ],
     };
@@ -69,34 +69,34 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
     private static StatusView Head(BridgeState? s, bool incompatible, bool otherAgent)
     {
         if (incompatible)
-            return new(Mood.Asleep, "We do not understand each other", "The app and the bridge have different versions. Install Blimko again.", "Blimko: install it again, the versions do not match");
+            return new(Mood.Asleep, "We do not understand each other", "Install Blimko again.", "Blimko: install it again, the versions do not match");
         if (s is null)
-            return new(Mood.Asleep, "Blimko is asleep", "The bridge is not running, so SSH cannot use your YubiKey. It normally comes back within a minute.", "Blimko: the bridge is not running")
+            return new(Mood.Asleep, "Blimko is asleep", "SSH cannot use your YubiKey.", "Blimko: the bridge is not running")
                 { Buttons = [new("Wake it up", UserAction.StartBridge, Primary: true), new("Show details", UserAction.ShowLog)] };
         if (s.Waiting is { } w)
         {
             var who = Wish(w, Who(w.Program, w.System)) + ".";
             return w.Pin
-                ? new(Mood.Waiting, "Your key needs you", who + " Enter your PIN in the window that just opened.", "Blimko: enter your PIN. " + who) { Buttons = [new("Cancel request", UserAction.CancelRequest)] }
+                ? new(Mood.Waiting, "Your key needs you", who + " Enter your PIN.", "Blimko: enter your PIN. " + who) { Buttons = [new("Cancel request", UserAction.CancelRequest)] }
                 : new(Mood.Waiting, "Your key needs you", who + " Tap your YubiKey if it blinks.", "Blimko: tap your YubiKey if it blinks. " + who);
         }
         if (s.Repairing is not null)
-            return new(Mood.Asleep, "One moment…", "Restarting the agent and looking for your key.", "Blimko: repairing the connection to your YubiKey");
+            return new(Mood.Asleep, "One moment…", "Looking for your key.", "Blimko: repairing the connection to your YubiKey");
         if (s.Agent == AgentState.NotAnswering)
-            return new(Mood.Asleep, "gpg-agent fell asleep", s.Problem is null ? "It stopped answering." : "It stopped answering, and the automatic repair did not help.", "Blimko: gpg-agent does not answer")
+            return new(Mood.Asleep, "gpg-agent fell asleep", s.Problem is null ? "" : "The automatic repair did not help.", "Blimko: gpg-agent does not answer")
                 { Buttons = [new("Fix it", UserAction.Repair, Primary: true), new("Show details", UserAction.ShowLog)] };
         if (s.Agent == AgentState.NotRunning)
-            return new(Mood.Asleep, "gpg-agent is asleep", "It is not running. Blimko starts it with the next login, or right now.", "Blimko: gpg-agent is not running")
+            return new(Mood.Asleep, "gpg-agent is asleep", "It starts with the next login.", "Blimko: gpg-agent is not running")
                 { Buttons = [new("Fix it", UserAction.Repair, Primary: true)] };
         if (!s.KeyPresent)
-            return new(Mood.Missing, "Where is my hat?", "The YubiKey is not plugged in. SSH logins will fail until it is back.", "Blimko: YubiKey not found")
+            return new(Mood.Missing, "Where is my hat?", "Plug in your YubiKey.", "Blimko: YubiKey not found")
                 { Buttons = [new("Check again", UserAction.Repair, Primary: true)] };
         if (s.Problem is not null)
-            return new(Mood.Missing, "Where is my hat?", "The YubiKey is plugged in but does not answer. Fix it, or unplug it and plug it in again.", "Blimko: YubiKey not found, it does not answer")
+            return new(Mood.Missing, "Where is my hat?", "Your YubiKey does not answer.", "Blimko: YubiKey not found, it does not answer")
                 { Buttons = [new("Fix it", UserAction.Repair, Primary: true), new("Show details", UserAction.ShowLog)] };
         if (otherAgent)
-            return new(Mood.Ready, "SSH uses another agent", "Your YubiKey is ready, but SSH in Windows does not ask Blimko.", "Blimko: your YubiKey is ready, but SSH uses another agent");
-        return new(Mood.Ready, "All good!", "Your YubiKey is ready for SSH.", "Blimko: your YubiKey is ready");
+            return new(Mood.Ready, "SSH uses another agent", "To change that, run: blimko install", "Blimko: your YubiKey is ready, but SSH uses another agent");
+        return new(Mood.Ready, "All good!", "Your YubiKey is ready.", "Blimko: your YubiKey is ready");
     }
 
     internal static string Wish(WaitingRequest w, string who) =>

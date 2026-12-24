@@ -318,7 +318,8 @@ public sealed class WindowTests : IDisposable
         var debian = model.Switches.Single(s => s.Title == "Debian");
         debian.On = true;
         await debian.Applied;
-        Assert.Contains("line 117", debian.Detail);
+        Assert.Equal("Open a new shell. SSH_AUTH_SOCK is also set in ~/.bashrc line 117.", debian.Detail);
+        Assert.All(Model().Switches.Where(s => s != debian), s => Assert.Equal("", s.Detail));
         foreach (var (name, theme) in new[] { ("light", Theme.Light), ("dark", Theme.Dark) })
         {
             var w = Open(model, theme);
@@ -347,7 +348,7 @@ public sealed class WindowTests : IDisposable
         foreach (var s in model.Switches.Where(s => s.Wsl)) { s.On = true; await s.Applied; }
         var all = Texts();
         var heading = all.IndexOf("Linux systems (WSL)");
-        Assert.True(heading > all.IndexOf(page == 0 ? "Windows SSH" : "Notify me"));
+        Assert.True(heading > all.IndexOf(page == 0 ? "Windows SSH" : "Notify me about problems"));
         Assert.True(all.IndexOf("Debian") > heading && all.IndexOf("Ubuntu-22.04") > heading);
     });
 

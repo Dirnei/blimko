@@ -7,7 +7,7 @@ namespace Blimko.Core.Pin;
 /// <summary>What Blimko's PIN window says.</summary>
 /// <param name="GnuPg">gpg-agent's own text, or null when Blimko's says everything.</param>
 /// <param name="Label">The text above the field.</param>
-public sealed partial record PromptText(string Title, string Heading, string Reason, string? GnuPg, string? Error, string? Label, string? Warning, string? Hint)
+public sealed partial record PromptText(string Title, string Heading, string Reason, string? GnuPg, string? Error, string? Label, string? Warning)
 {
     internal const string PinLabel = "PIN of your YubiKey";
 
@@ -40,31 +40,28 @@ public sealed partial record PromptText(string Title, string Heading, string Rea
         string reason;
         string? gnuPg = description == "" ? null : description;
         if (p.Kind != PromptKind.Pin) reason = "";
-        else if (!fitsSsh || requests is []) reason = "This did not come through Blimko." + Says(gnuPg);
-        else if (requests is null) reason = "Blimko could not find out which program asks." + Says(gnuPg);
+        else if (!fitsSsh || requests is []) reason = "Asked by GnuPG";
+        else if (requests is null) reason = "Unknown program";
         else if (requests is [var one])
         {
             if (others)
-                reason = $"Blimko is not sure who asks, because another program uses GnuPG too. It may be this: {StatusView.Wish(one, StatusView.Who(one.Program, one.System))}.";
+                reason = "Maybe: " + StatusView.Wish(one, StatusView.Who(one.Program, one.System));
             else
             {
                 heading = StatusView.Wish(one, StatusView.Who(one.Program, null));
-                reason = (one.System is null ? "On Windows" : $"In {one.System} (WSL)") + (one.User is null ? "" : ", as user " + one.User);
+                reason = (one.System is null ? "Windows" : $"{one.System} (WSL)") + (one.User is null or "git" ? "" : ", as user " + one.User);
                 // In another language there may be something in it that Blimko does not understand, such as the tries left.
                 if (description.Contains("Please unlock the card")) gnuPg = null;
             }
         }
         else
-            reason = $"{requests.Length} requests are waiting, and Blimko cannot tell which one this is for:\n"
+            reason = "One of these:\n"
                 + string.Join('\n', requests.Take(4).Select(r => "\u2022 " + StatusView.Wish(r, StatusView.Who(r.Program, r.System)))) + (requests.Length > 4 ? "\n\u2022 \u2026" : "");
 
         return new(string.IsNullOrWhiteSpace(p.Title) ? "Blimko" : p.Title.Trim(), heading, reason, gnuPg is null ? null : Shorten(gnuPg), error,
             p.Kind != PromptKind.Pin ? null : isPin ? PinLabel : label == "" ? "Password" : label,
-            isPin && error is not null ? "After three wrong PINs the YubiKey locks itself." : null,
-            p.Kind == PromptKind.Pin ? "You did not start this? Then press Cancel." : null);
+            isPin && error is not null && tries is null ? "The YubiKey locks after three wrong PINs." : null);
     }
-
-    private static string Says(string? gnuPg) => gnuPg is null ? "" : " This is what GnuPG says:";
 
     /// <summary>The window must stay smaller than the screen.</summary>
     private static string Shorten(string text)

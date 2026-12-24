@@ -15,6 +15,7 @@ public unsafe partial class PinWindowTests
     [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
     [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint window, out int process);
     [LibraryImport("user32.dll")] private static partial int GetWindowRect(nint window, PinNative.Rect* area);
+    [LibraryImport("user32.dll")] private static partial int GetWindowLongW(nint window, int index);
     [LibraryImport("user32.dll")] private static partial nint GetDlgItem(nint window, int id);
     [LibraryImport("user32.dll")] private static partial int PrintWindow(nint window, nint dc, uint flags);
     [LibraryImport("gdi32.dll")] private static partial int GetDIBits(nint dc, nint bitmap, uint start, uint lines, byte* bits, int* info, uint usage);
@@ -52,6 +53,14 @@ public unsafe partial class PinWindowTests
 
     private static void Type(PinWindow w, string text) { foreach (var c in text) PinNative.PostMessageW(w.FieldWindow, Char, c, 0); }
     private static void Key(nint control, uint key) => PinNative.PostMessageW(control, KeyDown, (nint)key, 0);
+
+    [Fact]
+    public void Window_stays_above_all_others()
+    {
+        var style = 0;
+        Show(Card, (h, w) => { style = GetWindowLongW(h, -20); w.Cancel(); });
+        Assert.Equal(8, style & 8); // Windows often refuses the focus to a program in the background, but not this
+    }
 
     [Fact]
     public void Typing_and_Enter_give_the_pin_and_leave_nothing()

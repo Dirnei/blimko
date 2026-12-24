@@ -48,7 +48,7 @@ internal sealed class Switch(string title, string detail, bool on, Func<bool, Ta
     public string Title => title;
     /// <summary>Whether this switches a Linux system in WSL and not something in Windows.</summary>
     public bool Wsl { get; init; }
-    public IconRef Icon => Wsl ? new(Symbol.Terminal) { System = title } : new(title switch { "Notify me" => Symbol.Bell, PinWindow => Symbol.Lock, _ => Symbol.Power });
+    public IconRef Icon => Wsl ? new(Symbol.Terminal) { System = title } : new(title switch { "Notify me about problems" => Symbol.Bell, PinWindow => Symbol.Lock, _ => Symbol.Power });
     public string FullName => Wsl ? $"Use in {title} (WSL)" : title;
     public override string ToString() => FullName;
     public string Detail { get => _detail; private set => Set(ref _detail, value); }
@@ -99,16 +99,16 @@ internal sealed class MainViewModel : Observable
         {
             Message = "Looking at your setup…";
             _backend.Copy(await Task.Run(_backend.DiagnosisAsync));
-            Message = "Copied. It contains no server names, users or serial numbers.";
+            Message = "Copied, without names or serial numbers.";
         }, Failed);
         ClearHistory = new(async _ => await _backend.SendAsync(new(ControlMessage.ClearHistory)), Failed);
         Switches =
         [
-            new("Start with Windows", "Also restarts Blimko if it crashes", _settings.StartWithWindows, on => ChangeAsync(
+            new("Start with Windows", "", _settings.StartWithWindows, on => ChangeAsync(
                 () => _backend.SetAutostart(on), s => s with { StartWithWindows = on })),
-            new("Notify me", "When a login fails because the YubiKey is missing or a repair did not help", _settings.Notifications, on => ChangeAsync(
+            new("Notify me about problems", "", _settings.Notifications, on => ChangeAsync(
                 () => null, s => s with { Notifications = on })),
-            new(Switch.PinWindow, "It shows which program needs your PIN. GnuPG then uses it for everything, not only for SSH", _settings.UsePinWindow, on => ChangeAsync(
+            new(Switch.PinWindow, "", _settings.UsePinWindow, on => ChangeAsync(
                 () => _backend.SetPinWindow(on), s => s with { UsePinWindow = on })),
         ];
         RefreshSystems();
@@ -243,7 +243,7 @@ internal sealed class MainViewModel : Observable
         if (!r.Ok) return (false, r.Message);
         await SaveAsync(s => s with { WslSystems = on ? [.. s.WslSystems.Union([system])] : [.. s.WslSystems.Except([system])] });
         return (true, !on ? null : r.Warnings.Length == 0 ? r.Message
-            : $"{r.Message} There is also another setup for SSH_AUTH_SOCK. Blimko left it as it is: {string.Join("; ", r.Warnings)}");
+            : $"Open a new shell. SSH_AUTH_SOCK is also set in {string.Join(" and ", r.Warnings.Select(w => w.Split(": ")[0]))}.");
     }
 
     private async Task SaveAsync(Func<Settings, Settings> change)

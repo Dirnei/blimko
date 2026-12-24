@@ -115,6 +115,19 @@ public class PresentationTests
         Assert.False(View(null).SshWorks);
     }
 
+    /// <summary>The window is for looking at, not for reading.</summary>
+    [Fact]
+    public void Texts_are_short()
+    {
+        BridgeState?[] states = [Ready, new(), null, Ready with { Problem = "x" }, Ready with { Agent = AgentState.NotAnswering, Problem = "x" }, Ready with { Agent = AgentState.NotRunning }, Ready with { Repairing = "x" }];
+        foreach (var v in states.SelectMany(s => new[] { View(s), StatusView.From(s, [], otherAgent: true) }).Append(StatusView.From(null, [], incompatible: true)))
+        {
+            Assert.InRange(v.Text.Length, 0, 45);
+            Assert.All(v.Rows, r => Assert.InRange(r.Detail.Length, 0, 45));
+        }
+        Assert.All(View(Ready).Rows, r => Assert.Equal("", r.Detail));
+    }
+
     [Fact]
     public void Days_have_names()
     {

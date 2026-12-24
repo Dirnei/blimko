@@ -34,7 +34,7 @@ internal sealed record PinColors(uint Ink, uint Window, uint Soft, uint Mute, ui
 /// <param name="icon">An .ico file for the title bar.</param>
 public sealed unsafe class PinWindow(byte[] face, byte[] icon)
 {
-    private const int OkId = 1, CancelId = 2, NotOkId = 3, Field = 10, HeadingId = 11, ReasonId = 12, GnuPgId = 13, ErrorId = 14, LabelId = 15, WarningId = 16, HintId = 17;
+    private const int OkId = 1, CancelId = 2, NotOkId = 3, Field = 10, HeadingId = 11, ReasonId = 12, GnuPgId = 13, ErrorId = 14, LabelId = 15, WarningId = 16;
     private const int MaxPin = 255;
     private const uint Wrap = 0x10 | 0x800 /* no prefix */, Style = 0x80C80000 /* popup, caption, system menu */;
 
@@ -106,7 +106,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         var template = stackalloc uint[8]; // no controls, menu, class or title
         new Span<uint>(template, 8).Clear();
         template[0] = Style;
-        template[1] = Hidden ? 0x08000080u /* no activation, no taskbar button */ : 0x00040000u /* a taskbar button */;
+        template[1] = 8 /* above all others */ | (Hidden ? 0x08000080u /* no activation, no taskbar button */ : 0x00040000u /* a taskbar button */);
         _window = CreateDialogIndirectParamW(GetModuleHandleW(0), template, 0, &Procedure, 0);
         if (_window == 0) throw new InvalidOperationException("No window: error " + Marshal.GetLastPInvokeError());
         SetWindowTextW(_window, text.Title);
@@ -128,7 +128,6 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
             SendMessageW(FieldWindow, 0xC5, MaxPin, 0);
         }
         AddText(WarningId, text.Warning);
-        AddText(HintId, text.Hint);
         // gpg-agent's buttons can be in another language, but for a PIN everything else is Blimko's own text.
         var own = _prompt.Kind == PromptKind.Pin;
         AddButton(OkId, own ? "OK" : Caption(_prompt.Ok) ?? "OK");
@@ -223,7 +222,6 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
                 y += _fieldArea.Height;
             }
             Text(WarningId, small, 12);
-            Text(HintId, small, 12);
 
             y += Px(18);
             var x = width - side;
@@ -272,6 +270,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
     private void Open()
     {
         ShowWindow(_window, Hidden ? 4 : 5);
+        SetWindowPos(_window, -1, 0, 0, 0, 0, 0x13); // above all others, or it opens unseen behind the program in front
         if (!Hidden) SetForegroundWindow(_window);
         SetFocus(_controls.ContainsKey(Field) ? FieldWindow : _controls[_controls.ContainsKey(CancelId) ? CancelId : OkId].Window);
         UpdateWindow(_window);
@@ -387,7 +386,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
             case WmControlColorStatic:
                 var id = IdOf(l);
                 return id == GnuPgId ? Color(w, _colors.Ink, _colors.Soft, _softBrush)
-                    : Color(w, id switch { ErrorId => _colors.Bad, ReasonId or WarningId or HintId => _colors.Mute, _ => _colors.Ink }, _colors.Window, _windowBrush);
+                    : Color(w, id switch { ErrorId => _colors.Bad, ReasonId or WarningId => _colors.Mute, _ => _colors.Ink }, _colors.Window, _windowBrush);
             case WmDrawItem:
                 DrawButton((DrawItem*)l);
                 return 1;
