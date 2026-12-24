@@ -21,6 +21,7 @@ public class RequestTrackerTests
     {
         var t = new RequestTracker(new Clock(), new Pins());
         var r = t.Begin(new(SignKind.Login), new("Git", null, null, null, null) { ProgramFile = @"C:\git.exe" });
+        Assert.Equal(@"C:\git.exe", Assert.Single(t.Open()).ProgramFile);
         Assert.Equal(@"C:\git.exe", t.End(r, true).ProgramFile);
     }
 

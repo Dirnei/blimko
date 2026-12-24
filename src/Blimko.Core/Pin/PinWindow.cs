@@ -1,3 +1,5 @@
+using Blimko.Core.Windows;
+using Blimko.Core.Presentation;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -47,8 +49,9 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
     private PromptAnswer? _answer;
     private Exception? _error;
     private PinColors _colors = PinColors.Light;
-    private nint _window, _windowBrush, _softBrush, _face, _icon, _bold, _body;
-    private Rect _faceArea, _boxArea, _fieldArea;
+    private IconRef? _who;
+    private nint _window, _windowBrush, _softBrush, _face, _icon, _whoIcon, _bold, _body;
+    private Rect _faceArea, _whoArea, _boxArea, _fieldArea;
     private int _dpi = 96;
 
     /// <summary>For tests and the self-test: far outside the screen, without focus and without a taskbar button.</summary>
@@ -110,6 +113,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         _window = CreateDialogIndirectParamW(GetModuleHandleW(0), template, 0, &Procedure, 0);
         if (_window == 0) throw new InvalidOperationException("No window: error " + Marshal.GetLastPInvokeError());
         SetWindowTextW(_window, text.Title);
+        _who = text.Icon;
         var dark = _colors.Dark ? 1 : 0;
         DwmSetWindowAttribute(_window, 20, &dark, 4);
         _windowBrush = CreateSolidBrush(_colors.Window);
@@ -176,6 +180,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         (_body, _bold) = (Font(15, 400), Font(15, 600));
         _face = LoadIcon(face, Px(76));
         _icon = LoadIcon(icon, Px(16));
+        _whoIcon = LoadWho(Px(32));
         SendMessageW(_window, WmSetIcon, 0, _icon);
         SendMessageW(_window, WmSetIcon, 1, _icon);
 
@@ -188,6 +193,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
             int h1 = Measure(dc, HeadingId, heading, textWidth), h2 = Measure(dc, ReasonId, _body, textWidth), gap = h2 > 0 ? Px(4) : 0;
             var head = Math.Max(Px(76), h1 + gap + h2);
             _faceArea = new(side, y + (head - Px(76)) / 2, Px(76), Px(76));
+            _whoArea = new(_faceArea.Right - Px(32), _faceArea.Bottom - Px(33), Px(40), Px(40)); // on the corner of the picture
             var top = y + (head - h1 - gap - h2) / 2;
             Place(HeadingId, left, top, textWidth, h1);
             Place(ReasonId, left, top + h1 + gap, textWidth, h2);
@@ -316,13 +322,36 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         _drawing.Clear();
         if (_face != 0) DestroyIcon(_face);
         if (_icon != 0) DestroyIcon(_icon);
-        _face = _icon = 0;
+        if (_whoIcon != 0) DestroyIcon(_whoIcon);
+        _face = _icon = _whoIcon = 0;
     }
 
     private nint Keep(nint thing)
     {
         _drawing.Add(thing);
         return thing;
+    }
+
+    /// <summary>The picture of the program or WSL system that asks, or 0. The window must not wait long for it or fail because of it.</summary>
+    private nint LoadWho(int size)
+    {
+        if (_who is not { } who) return 0;
+        var light = !_colors.Dark;
+        var loading = Task.Run(() =>
+        {
+            if (who.System is { } system)
+            {
+                if (PictureFiles.OfSystem(system, light) is not { } file) return 0;
+                var bytes = File.ReadAllBytes(file);
+                if (file.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)) return LoadIcon(bytes, size);
+                fixed (byte* p = bytes) return CreateIconFromResourceEx(p, (uint)bytes.Length, 1, 0x30000, 0, 0, 0);
+            }
+            nint found = 0;
+            uint id;
+            return who.File is { } program && PictureFiles.IsProgram(program) && PrivateExtractIconsW(program, 0, size, size, &found, &id, 1, 0) == 1 ? found : 0;
+        });
+        try { return loading.Wait(150) ? loading.Result : 0; }
+        catch (AggregateException) { return 0; }
     }
 
     /// <summary>Takes the smallest picture that is large enough.</summary>
@@ -428,8 +457,29 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
         GetClientRect(_window, &all);
         FillRect(dc, &all, _windowBrush);
         DrawIconEx(dc, _faceArea.Left, _faceArea.Top, _face, _faceArea.Width, _faceArea.Height, 0, 0, 3);
+        if (_whoIcon != 0) DrawWho(dc);
         if (_boxArea.Width > 0) Round(dc, _boxArea, _colors.Soft, _colors.Soft);
         if (_controls.ContainsKey(Field)) Round(dc, _fieldArea, _colors.Window, _colors.Accent);
+    }
+
+    /// <summary>The icon on a plate, drawn over Blimko's picture. As in <see cref="Round"/>, large first and then made smaller.</summary>
+    private void DrawWho(nint dc)
+    {
+        const int More = 4;
+        var r = _whoArea;
+        int width = r.Width * More, height = r.Height * More, edge = Px(4) * More;
+        nint memory = CreateCompatibleDC(dc), bitmap = CreateCompatibleBitmap(dc, width, height), pen = CreatePen(0, 1, _colors.Window);
+        nint oldBitmap = SelectObject(memory, bitmap), oldBrush = SelectObject(memory, _windowBrush), oldPen = SelectObject(memory, pen);
+        SetStretchBltMode(memory, 3);
+        StretchBlt(memory, 0, 0, width, height, dc, r.Left, r.Top, r.Width, r.Height, 0xCC0020);
+        RoundRect(memory, 0, 0, width, height, Px(28) * More, Px(28) * More);
+        DrawIconEx(memory, edge, edge, _whoIcon, width - 2 * edge, height - 2 * edge, 0, 0, 3);
+        SetStretchBltMode(dc, 4);
+        SetBrushOrgEx(dc, 0, 0, 0);
+        StretchBlt(dc, r.Left, r.Top, r.Width, r.Height, memory, 0, 0, width, height, 0xCC0020);
+        SelectObject(memory, oldBitmap); SelectObject(memory, oldBrush); SelectObject(memory, oldPen);
+        DeleteObject(bitmap); DeleteObject(pen);
+        DeleteDC(memory);
     }
 
     private void DrawButton(DrawItem* d)

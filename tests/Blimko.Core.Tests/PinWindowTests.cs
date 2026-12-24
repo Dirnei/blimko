@@ -201,7 +201,7 @@ public unsafe partial class PinWindowTests
     [MemberData(nameof(Looks))]
     public void Both_themes_are_drawn(string name, bool dark, int dpi)
     {
-        WaitingRequest git = new(1, false, "Git", null, "git", "github.com", false), ssh = new(2, false, "ssh", "Debian", "deploy", "example.com", false);
+        WaitingRequest git = new(1, false, "Git", null, "git", "github.com", false) { ProgramFile = Explorer }, ssh = new(2, false, "ssh", "Debian", "deploy", "example.com", false);
         var text = name switch
         {
             "git" => PromptText.From(Card, [git], false),
@@ -211,20 +211,7 @@ public unsafe partial class PinWindowTests
             "question" => PromptText.From(new() { Kind = PromptKind.Confirm, Description = "Do you really want to delete this invented key?" }, [], false),
             _ => Text(Card),
         };
-        byte[] pixels = [];
-        int width = 0, height = 0;
-        Show(name == "question" ? new() { Kind = PromptKind.Confirm, Ok = "_Delete", NotOk = "_Keep" } : Card, (h, w) =>
-        {
-            if (w.FieldWindow != 0 && name != "wrong") PinNative.SetWindowTextW(w.FieldWindow, "000000");
-            // Windows needs a moment until a new window has a picture.
-            for (var i = 0; i < 100 && !HasPicture(); i++)
-            {
-                if (i > 0) Thread.Sleep(50);
-                (pixels, width, height) = Print(h);
-            }
-            w.Cancel();
-        }, text, dark, dpi);
-        bool HasPicture() => Enumerable.Range(0, width * height).Any(i => (BitConverter.ToInt32(pixels, i * 4) & 0xffffff) == 0xffd23f);
+        var (pixels, width, height) = Picture(name == "question" ? new() { Kind = PromptKind.Confirm, Ok = "_Delete", NotOk = "_Keep" } : Card, text, dark, dpi, fill: name != "wrong");
 
         if (Environment.GetEnvironmentVariable("BLIMKO_PIN_PICTURES") is { Length: > 0 } folder) SaveBitmap(Path.Combine(folder, $"{name}-{(dark ? "dark" : "light")}-{dpi}.bmp"), pixels, width, height);
         var colors = Enumerable.Range(0, width * height).Select(i => BitConverter.ToInt32(pixels, i * 4) & 0xffffff).CountBy(c => c).ToDictionary();
@@ -233,6 +220,44 @@ public unsafe partial class PinWindowTests
         Assert.True(colors.GetValueOrDefault(0xffd23f) > 1000, "picture");
         Assert.True(colors.GetValueOrDefault(dark ? 0xeef4f6 : 0x1d2b3a) > 100, "text");
         Assert.Equal(name == "wrong", colors.GetValueOrDefault(dark ? 0xff917c : 0xc2351b) > 50);
+    }
+
+    private static readonly string Explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+    [Theory]
+    [InlineData(96)]
+    [InlineData(192)]
+    public void Icon_of_the_program_is_on_the_corner_of_the_picture(int dpi)
+    {
+        var with = Look(Explorer);
+        var without = Look(null);
+        var changed = Enumerable.Range(0, without.Width * without.Height).Where(i => BitConverter.ToInt32(with.Pixels, i * 4) != BitConverter.ToInt32(without.Pixels, i * 4)).ToArray();
+        Assert.InRange(changed.Length, 300 * dpi / 96, 1600 * dpi / 96 * dpi / 96);
+        Assert.True(changed.Max(i => i % without.Width) < 120 * dpi / 96, "It covers the text.");
+        // A program without a file or with a broken one gets the window without an icon.
+        Assert.Equal(without.Pixels, Look(@"C:\no\such\program.exe").Pixels);
+        Assert.Equal(without.Pixels, Look(typeof(PinWindowTests).Assembly.Location).Pixels);
+
+        (byte[] Pixels, int Width, int Height) Look(string? file) =>
+            Picture(Card, PromptText.From(Card, [new(1, false, "Git", null, "git", "github.com") { ProgramFile = file }], false), dark: false, dpi, fill: true);
+    }
+
+    private static (byte[] Pixels, int Width, int Height) Picture(Prompt prompt, PromptText text, bool dark, int dpi, bool fill)
+    {
+        (byte[] Pixels, int Width, int Height) seen = ([], 0, 0);
+        Show(prompt, (h, w) =>
+        {
+            if (w.FieldWindow != 0 && fill) PinNative.SetWindowTextW(w.FieldWindow, "000000");
+            // Windows needs a moment until a new window has a picture.
+            for (var i = 0; i < 100 && !HasPicture(); i++)
+            {
+                if (i > 0) Thread.Sleep(50);
+                seen = Print(h);
+            }
+            w.Cancel();
+        }, text, dark, dpi);
+        return seen;
+        bool HasPicture() => Enumerable.Range(0, seen.Width * seen.Height).Any(i => (BitConverter.ToInt32(seen.Pixels, i * 4) & 0xffffff) == 0xffd23f);
     }
 
     private static (byte[] Pixels, int Width, int Height) Print(nint window)

@@ -82,6 +82,16 @@ public class PromptTextTests
     }
 
     [Fact]
+    public void Icon_is_only_there_when_it_is_certain_who_asks()
+    {
+        var git = Git with { ProgramFile = @"C:\x\gitkraken.exe" };
+        Assert.Equal(@"C:\x\gitkraken.exe", PromptText.From(Pin(), [git], others: false).Icon?.File);
+        var wsl = PromptText.From(Pin(), [Ssh], others: false).Icon;
+        Assert.Equal(("Debian", null), (wsl?.System, wsl?.File));
+        Assert.All([PromptText.From(Pin(), [git], others: true), PromptText.From(Pin(), [git, Ssh], false), PromptText.From(Pin(), [], false), PromptText.From(Pin(), null, false)], t => Assert.Null(t.Icon));
+    }
+
+    [Fact]
     public void Very_long_text_is_cut() =>
         Assert.InRange(PromptText.From(Pin(string.Join('\n', Enumerable.Repeat(new string('x', 300), 50))), [], false).GnuPg!.Length, 1, 901);
 }

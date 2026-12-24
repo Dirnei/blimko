@@ -115,7 +115,7 @@ public sealed class RequestTracker(TimeProvider time, IPinWindow pins)
     }
 
     private static WaitingRequest Describe(Request r, bool pin) =>
-        new(r.Id, pin, r.Who.Program, r.Who.System, r.Who.User, r.Who.Server, r.What.Kind == SignKind.File);
+        new(r.Id, pin, r.Who.Program, r.Who.System, r.Who.User, r.Who.Server, r.What.Kind == SignKind.File) { ProgramFile = r.Who.ProgramFile };
 
     /// <summary>Closes the PIN window of the request. gpg-agent then answers with a failure and keeps running.</summary>
     public bool Cancel(long id)

@@ -5,7 +5,11 @@ namespace Blimko.Core.Control;
 public enum AgentState { Running, NotRunning, NotAnswering }
 
 /// <summary>A request that waits for the user. Pin says that gpg-agent's PIN window is open.</summary>
-public sealed record WaitingRequest(long Id, bool Pin, string? Program, string? System, string? User, string? Server, bool FileSignature = false);
+public sealed record WaitingRequest(long Id, bool Pin, string? Program, string? System, string? User, string? Server, bool FileSignature = false)
+{
+    /// <summary>The program whose icon is shown, for example GitKraken when it started Git.</summary>
+    public string? ProgramFile { get; init; }
+}
 
 public sealed record BridgeState
 {

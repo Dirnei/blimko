@@ -1,6 +1,7 @@
 using System.IO;
 using Blimko.App;
 using Blimko.Core.Presentation;
+using Blimko.Core.Windows;
 
 public class IconTests
 {
@@ -14,11 +15,11 @@ public class IconTests
     [Fact]
     public void Store_logo_fits_the_theme_and_is_large_enough()
     {
-        Assert.Equal("Square44x44Logo.altform-unplated_targetsize-48.png", Icons.PickLogo(Debian, light: false));
-        Assert.Equal("Square44x44Logo.altform-lightunplated_targetsize-48.png", Icons.PickLogo(Debian, light: true));
-        Assert.Equal("Square44x44Logo.scale-200.png", Icons.PickLogo(Debian[..4], light: true));
-        Assert.Equal("Square150x150Logo.scale-200.png", Icons.PickLogo(Debian[..3], light: true));
-        Assert.Null(Icons.PickLogo([], light: true));
+        Assert.Equal("Square44x44Logo.altform-unplated_targetsize-48.png", PictureFiles.PickLogo(Debian, light: false));
+        Assert.Equal("Square44x44Logo.altform-lightunplated_targetsize-48.png", PictureFiles.PickLogo(Debian, light: true));
+        Assert.Equal("Square44x44Logo.scale-200.png", PictureFiles.PickLogo(Debian[..4], light: true));
+        Assert.Equal("Square150x150Logo.scale-200.png", PictureFiles.PickLogo(Debian[..3], light: true));
+        Assert.Null(PictureFiles.PickLogo([], light: true));
     }
 
     [Fact]

@@ -9,6 +9,9 @@ namespace Blimko.Core.Pin;
 /// <param name="Label">The text above the field.</param>
 public sealed partial record PromptText(string Title, string Heading, string Reason, string? GnuPg, string? Error, string? Label, string? Warning)
 {
+    /// <summary>Who asks. Only set when that is certain, because a picture cannot say "maybe".</summary>
+    public IconRef? Icon { get; init; }
+
     internal const string PinLabel = "PIN of your YubiKey";
 
     /// <summary>
@@ -38,6 +41,7 @@ public sealed partial record PromptText(string Title, string Heading, string Rea
         };
         if (label.StartsWith("Admin", StringComparison.Ordinal) || label.StartsWith("PUK", StringComparison.Ordinal)) heading = "GnuPG needs your " + label;
         string reason;
+        IconRef? icon = null;
         string? gnuPg = description == "" ? null : description;
         if (p.Kind != PromptKind.Pin) reason = "";
         else if (!fitsSsh || requests is []) reason = "Asked by GnuPG";
@@ -49,6 +53,7 @@ public sealed partial record PromptText(string Title, string Heading, string Rea
             else
             {
                 heading = StatusView.Wish(one, StatusView.Who(one.Program, null));
+                icon = new(Symbol.Terminal) { System = one.System, File = one.System is null ? one.ProgramFile : null };
                 reason = (one.System is null ? "Windows" : $"{one.System} (WSL)") + (one.User is null or "git" ? "" : ", as user " + one.User);
                 // In another language there may be something in it that Blimko does not understand, such as the tries left.
                 if (description.Contains("Please unlock the card")) gnuPg = null;
@@ -60,7 +65,7 @@ public sealed partial record PromptText(string Title, string Heading, string Rea
 
         return new(string.IsNullOrWhiteSpace(p.Title) ? "Blimko" : p.Title.Trim(), heading, reason, gnuPg is null ? null : Shorten(gnuPg), error,
             p.Kind != PromptKind.Pin ? null : isPin ? PinLabel : label == "" ? "Password" : label,
-            isPin && error is not null && tries is null ? "The YubiKey locks after three wrong PINs." : null);
+            isPin && error is not null && tries is null ? "The YubiKey locks after three wrong PINs." : null) { Icon = icon };
     }
 
     /// <summary>The window must stay smaller than the screen.</summary>

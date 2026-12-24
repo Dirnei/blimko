@@ -142,6 +142,9 @@ internal static unsafe partial class PinNative
     [LibraryImport("user32.dll")]
     public static partial nint CreateIconFromResourceEx(byte* data, uint size, int icon, uint version, int width, int height, uint flags);
 
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial uint PrivateExtractIconsW(string file, int index, int width, int height, nint* icon, uint* id, uint count, uint flags);
+
     [LibraryImport("user32.dll")]
     public static partial int DestroyIcon(nint icon);
 
