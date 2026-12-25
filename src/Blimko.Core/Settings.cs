@@ -2,23 +2,41 @@ using System.Text.Json;
 
 namespace Blimko.Core;
 
+/// <remarks>
+/// With "init" instead of "set", a value that is missing in the file would not get its default but false or null. A file
+/// from an older version misses every new setting.
+/// </remarks>
 public sealed record Settings
 {
-    public bool StartWithWindows { get; init; } = true;
-    public bool Notifications { get; init; } = true;
+    public bool StartWithWindows { get; set; } = true;
+    public bool Notifications { get; set; } = true;
     /// <summary>The WSL systems that are switched on.</summary>
-    public string[] WslSystems { get; init; } = [];
+    public string[] WslSystems { get; set; } = [];
     /// <summary>The user's SSH_AUTH_SOCK before Blimko replaced it. Null means there was none.</summary>
-    public string? PreviousAuthSock { get; init; }
+    public string? PreviousAuthSock { get; set; }
     /// <summary>Whether that value contained variables such as %USERPROFILE% that Windows replaces.</summary>
-    public bool PreviousAuthSockExpands { get; init; }
+    public bool PreviousAuthSockExpands { get; set; }
 
     /// <summary>gpg-agent asks for the PIN with Blimko's window.</summary>
-    public bool UsePinWindow { get; init; }
+    public bool UsePinWindow { get; set; }
     /// <summary>What Blimko changed in gpg-agent.conf for that.</summary>
-    public Setup.AgentConfChange? PinChange { get; init; }
+    public Setup.AgentConfChange? PinChange { get; set; }
     /// <summary>The PIN program that opens when Blimko's window cannot.</summary>
-    public string? OriginalPin { get; init; }
+    public string? OriginalPin { get; set; }
+
+    /// <summary>Look for a new version once a day.</summary>
+    public bool LookForUpdates { get; set; } = true;
+    public DateTimeOffset? LastUpdateCheck { get; set; }
+    /// <summary>The version for which the user chose "Later", and how long that counts.</summary>
+    public string? HiddenUpdate { get; set; }
+    public DateTimeOffset? HiddenUntil { get; set; }
+    /// <summary>The version whose bridge did not start, so it is not tried again and again.</summary>
+    public string? FailedPrograms { get; set; }
+    /// <summary>The user wants SSH to keep using another agent, so Blimko does not ask again.</summary>
+    public bool KeepOtherAgent { get; set; }
+
+    /// <summary>Everything SSH needs was there once, so the app does not list open steps any more.</summary>
+    public bool SetupDone { get; set; }
 
     /// <summary>For looking only. Whoever saves afterwards needs <see cref="Read"/>, or a locked file would be replaced by the defaults.</summary>
     public static Settings Load(Instance instance)

@@ -7,6 +7,7 @@ using Blimko.Core;
 using Blimko.Core.Activity;
 using Blimko.Core.Control;
 using Blimko.Core.Presentation;
+using Blimko.Core.Setup;
 
 namespace Blimko.App;
 
@@ -41,6 +42,7 @@ internal abstract class Observable : INotifyPropertyChanged
 internal sealed class Switch(string title, string detail, bool on, Func<bool, Task<(bool Ok, string? Text)>> change) : Observable
 {
     public const string PinWindow = "Use Blimko for the PIN window";
+    public const string LookForUpdates = "Look for updates";
     private bool _on = on, _idle = true;
     private readonly string _usual = detail;
     private string _detail = detail;
@@ -48,7 +50,7 @@ internal sealed class Switch(string title, string detail, bool on, Func<bool, Ta
     public string Title => title;
     /// <summary>Whether this switches a Linux system in WSL and not something in Windows.</summary>
     public bool Wsl { get; init; }
-    public IconRef Icon => Wsl ? new(Symbol.Terminal) { System = title } : new(title switch { "Notify me about problems" => Symbol.Bell, PinWindow => Symbol.Lock, _ => Symbol.Power });
+    public IconRef Icon => Wsl ? new(Symbol.Terminal) { System = title } : new(title switch { "Notify me about problems" => Symbol.Bell, LookForUpdates => Symbol.Update, PinWindow => Symbol.Lock, _ => Symbol.Power });
     public string FullName => Wsl ? $"Use in {title} (WSL)" : title;
     public override string ToString() => FullName;
     public string Detail { get => _detail; private set => Set(ref _detail, value); }
@@ -83,13 +85,22 @@ internal sealed class MainViewModel : Observable
     private bool _incompatible, _otherAgent;
     private StatusView _view;
     private int _page;
+    private bool _showUpdate, _looking;
+    private Check[] _steps = [];
     private string _message = "";
     private readonly List<ActivityEntry> _raw = [];
     private DateTime _today;
 
-    public MainViewModel(Instance instance, IBackend backend, TimeProvider? time = null)
+    public MainViewModel(Instance instance, IBackend backend, IUpdates updates, TimeProvider? time = null)
     {
         (_instance, _backend, _time) = (instance, backend, time ?? TimeProvider.System);
+        Update = new(updates, _time, () => _settings!, SaveAsync);
+        Update.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(UpdateModel.Offer)) return;
+            if (Update.Offer is null) ShowUpdate = false;
+            Refresh();
+        };
         _settings = Settings.Load(instance);
         _view = StatusView.From(null, _settings.WslSystems);
         void Failed(string text) => Message = text;
@@ -110,12 +121,21 @@ internal sealed class MainViewModel : Observable
                 () => null, s => s with { Notifications = on })),
             new(Switch.PinWindow, "", _settings.UsePinWindow, on => ChangeAsync(
                 () => _backend.SetPinWindow(on), s => s with { UsePinWindow = on })),
+            new(Switch.LookForUpdates, "Once a day, GitHub sees your IP address", _settings.LookForUpdates, on => ChangeAsync(
+                () => null, s => s with { LookForUpdates = on })),
         ];
         RefreshSystems();
         EntriesByDay = new ListCollectionView(Entries) { GroupDescriptions = { new PropertyGroupDescription(nameof(EntryView.Day)) } };
     }
 
     public Command Act { get; }
+    public UpdateModel Update { get; }
+    /// <summary>The first page shows the new version instead of the status.</summary>
+    public bool ShowUpdate { get => _showUpdate; set { if (Set(ref _showUpdate, value)) Changed(nameof(ShowStatus)); } }
+    public bool ShowStatus => !ShowUpdate;
+    /// <summary>What is missing on this PC before SSH can work.</summary>
+    public Check[] Steps { get => _steps; private set { if (Set(ref _steps, value)) Changed(nameof(HasSteps)); } }
+    public bool HasSteps => Steps.Length > 0;
     public Command OpenLog { get; }
     public Command CopyDiagnosis { get; }
     public Command ClearHistory { get; }
@@ -129,7 +149,7 @@ internal sealed class MainViewModel : Observable
     public bool Notifications => _settings.Notifications;
 
     public StatusView View { get => _view; private set => Set(ref _view, value); }
-    public int Page { get => _page; set { Set(ref _page, value); RefreshDays(); RefreshSystems(); } }
+    public int Page { get => _page; set { if (Set(ref _page, value)) ShowUpdate = false; RefreshDays(); RefreshSystems(); } }
     /// <summary>The result of the last action, shown below the buttons.</summary>
     public string Message { get => _message; private set => Set(ref _message, value); }
 
@@ -171,6 +191,20 @@ internal sealed class MainViewModel : Observable
         foreach (var changed in new[] { nameof(Switches), nameof(WslSwitches), nameof(HasWsl) }) Changed(changed);
     }
 
+    /// <summary>After the first start, and again until nothing is missing any more.</summary>
+    public async Task RefreshStepsAsync()
+    {
+        if (_settings.SetupDone || _looking) return;
+        _looking = true;
+        try
+        {
+            Steps = await Task.Run(_backend.OpenStepsAsync);
+            if (Steps.Length == 0) await SaveAsync(s => s with { SetupDone = true });
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { } // the next look tries again
+        finally { _looking = false; }
+    }
+
     /// <summary>After midnight "Today" is another day, so the list is made again.</summary>
     public void RefreshDays()
     {
@@ -210,6 +244,19 @@ internal sealed class MainViewModel : Observable
             case UserAction.CancelRequest when _state?.Waiting is { } waiting:
                 await SendAsync(new(ControlMessage.Cancel) { RequestId = waiting.Id });
                 break;
+            case UserAction.ShowUpdate when Update.Offer is not null:
+                Page = 0;
+                ShowUpdate = true;
+                break;
+            case UserAction.UseBlimko:
+                await Task.Run(_backend.UseForSsh);
+                _settings = Settings.Load(_instance); // it remembers the old agent there
+                RefreshSystems();
+                Message = "Restart open programs and terminals.";
+                break;
+            case UserAction.KeepOtherAgent:
+                await SaveAsync(s => s with { KeepOtherAgent = true });
+                break;
             case UserAction.Repair:
                 await SendAsync(new(ControlMessage.Repair));
                 break;
@@ -224,7 +271,7 @@ internal sealed class MainViewModel : Observable
 
     private void Refresh()
     {
-        var view = StatusView.From(_state, _settings.WslSystems, _incompatible, _otherAgent);
+        var view = StatusView.From(_state, _settings.WslSystems, _incompatible, _otherAgent, Update.Offer?.Version, _settings.KeepOtherAgent);
         // Arrays never compare as equal, so without this every update would rebuild the page and lose the focus.
         if (view with { Rows = View.Rows, Buttons = View.Buttons } == View && view.Rows.SequenceEqual(View.Rows) && view.Buttons.SequenceEqual(View.Buttons)) return;
         View = view;

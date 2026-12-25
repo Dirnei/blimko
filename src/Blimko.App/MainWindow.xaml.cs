@@ -20,9 +20,11 @@ internal partial class MainWindow : Window
         InitializeComponent();
         using (var s = typeof(MainWindow).Assembly.GetManifestResourceStream("tray-ready.ico")!)
             Icon = System.Windows.Media.Imaging.BitmapFrame.Create(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        NewFace.Source = Icons.Find(new(Symbol.Key) { Face = "update" }, light: true);
         ShowFace();
+        StatusTab.PreviewMouseLeftButtonDown += (_, _) => model.ShowUpdate = false;
         model.PropertyChanged += OnModelChanged;
-        Activated += (_, _) => { model.RefreshDays(); model.RefreshSystems(); };
+        Activated += (_, _) => { model.RefreshDays(); model.RefreshSystems(); _ = model.RefreshStepsAsync(); };
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Closed += (_, _) =>
         {
@@ -52,7 +54,7 @@ internal partial class MainWindow : Window
 
     private void ShowFace()
     {
-        var face = _model.View.Mood switch { Mood.Waiting => "touch", Mood.Asleep => "asleep", Mood.Missing => "missing", _ => "ready" };
+        var face = _model.View.Mood switch { Mood.Waiting => "touch", Mood.Asleep => "asleep", Mood.Missing => "missing", Mood.Curious => "update", _ => "ready" };
         Face.Source = Icons.Find(new(Symbol.Key) { Face = face }, light: true);
         AutomationProperties.SetName(Face, "Blimko, " + face);
     }

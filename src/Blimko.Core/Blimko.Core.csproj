@@ -3,6 +3,7 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\release-keys" LogicalName="release-keys" />
     <InternalsVisibleTo Include="Blimko.Core.Tests" />
   </ItemGroup>
 </Project>

@@ -14,6 +14,8 @@ internal static class Program
     private static int Main(string[] args)
     {
         var instance = Instance.FromArgs(ref args);
+        if (instance.IsDefault && Instance.OfSetupApp(Environment.ProcessPath!) is { } own) instance = own;
+        SetupHooks.Run(instance); // ends here when the setup program started it
         var log = new Log(instance.LogFile, "app");
         log.LogCrashes();
 
@@ -33,6 +35,8 @@ internal static class Program
         var shell = new Shell(app, instance, log);
         ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.Dispatcher.BeginInvoke(shell.ShowStatus), null, Timeout.Infinite, false);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => app.Dispatcher.BeginInvoke(() => app.Shutdown()), null, Timeout.Infinite, false);
+        using var update = instance.IsDefault ? null : new EventWaitHandle(false, EventResetMode.AutoReset, AppSignal.Name(instance, AppSignal.Update));
+        if (update is not null) ThreadPool.RegisterWaitForSingleObject(update, (_, _) => app.Dispatcher.BeginInvoke(shell.UpdateNow), null, Timeout.Infinite, false);
         app.Startup += (_, _) => shell.Start(byUser);
         app.Exit += (_, _) => shell.Dispose();
         return app.Run();

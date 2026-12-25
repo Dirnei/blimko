@@ -1,0 +1,4 @@
+# The public keys that Blimko releases are signed with, in the format of ssh-keygen's allowed_signers.
+# The first is the daily key, the second the spare key that is kept offline. They are built into Blimko.
+release@blimko namespaces="blimko-release" sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBOTFBs84WxSTM4+5ibbGD96JApvYBh5aBVe5eMVnl1/w7EH7O1xL1IM8f7iD807Xviv2PV2xeouuHPjQXAPPS+sAAAASc3NoOmJsaW1rby1yZWxlYXNl daily
+release@blimko namespaces="blimko-release" sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBEgplylCCfXDC0e44MB+g3T5BVwJrkDSbSUWPZeIoivXX5RKa3oOtfNsvUyrAmJHzBqs+4xZzKJHeaqz9GFB/R4AAAASc3NoOmJsaW1rby1yZWxlYXNl spare

@@ -34,12 +34,15 @@ internal sealed class FakeBackend : IBackend
     public bool SshUsesOtherAgent() => OtherAgent;
     public Exception? Fails;
     public WslResult SwitchWsl(string system, bool on) { Calls.Add($"{system} {on}"); return Fails is null ? Wsl : throw Fails; }
+    public Check[] Steps = [];
+    public Task<Check[]> OpenStepsAsync() => Task.FromResult(Steps);
+    public void UseForSsh() => Calls.Add("use for ssh");
     public Task<string> DiagnosisAsync() => Task.FromResult("diagnosis");
     public void OpenLog() { if (Fails is not null) throw Fails; Calls.Add("log"); }
     public void Copy(string text) => Copied = text;
 }
 
-public sealed class WindowTests : IDisposable
+public sealed partial class WindowTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 19, 42, 0, TimeSpan.Zero);
     private static readonly BridgeState Ready = new() { KeyPresent = true };
@@ -56,6 +59,7 @@ public sealed class WindowTests : IDisposable
 
     private readonly Instance _instance = Instance.Named("app-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly FakeBackend _backend = new();
+    private readonly FakeUpdates _updates = new();
     public void Dispose() { if (Directory.Exists(_instance.DataFolder)) Directory.Delete(_instance.DataFolder, true); }
 
     /// <summary>WPF needs a thread of its own kind.</summary>
@@ -82,7 +86,7 @@ public sealed class WindowTests : IDisposable
         error?.Throw();
     }
 
-    private MainViewModel Model() => new(_instance, _backend);
+    private MainViewModel Model() => new(_instance, _backend, _updates);
 
     private static MainWindow Open(MainViewModel model, Theme theme)
     {
@@ -150,7 +154,7 @@ public sealed class WindowTests : IDisposable
             if (Situations[situation] is { } state) model.Receive(new(ControlMessage.State) { Bridge = state });
             var w = Open(model, theme);
             Assert.Contains(All<TextBlock>(w), t => t.Text == title);
-            Assert.Equal(button, All<Button>(w).Select(b => b.Content as string).FirstOrDefault(c => c is not null));
+            Assert.Equal(button, All<Button>(w).Where(b => b.IsVisible).Select(b => b.Content as string).FirstOrDefault(c => c is not null));
             Assert.Equal(3, All<TextBlock>(w).Count(t => t.Text is "YubiKey" or "GPG agent" or "Windows SSH"));
             Picture(w, $"{situation}-{name}");
             w.Close();
@@ -226,11 +230,12 @@ public sealed class WindowTests : IDisposable
         var saved = Settings.Load(_instance);
         Assert.False(saved.StartWithWindows);
         Assert.False(saved.Notifications);
+        Assert.False(saved.LookForUpdates);
         Assert.False(model.Notifications);
         Assert.True(saved.UsePinWindow);
         Assert.Equal(["Debian", "Ubuntu-22.04"], saved.WslSystems);
         Assert.Equal(["YubiKey", "GPG agent", "Windows SSH", "Debian", "Ubuntu-22.04"], model.View.Rows.Select(r => r.Name));
-        Assert.Equal(5, _backend.Sent.Count(m => m.Type == ControlMessage.ReloadSettings));
+        Assert.Equal(6, _backend.Sent.Count(m => m.Type == ControlMessage.ReloadSettings));
     });
 
     [Fact]
@@ -319,7 +324,7 @@ public sealed class WindowTests : IDisposable
         debian.On = true;
         await debian.Applied;
         Assert.Equal("Open a new shell. SSH_AUTH_SOCK is also set in ~/.bashrc line 117.", debian.Detail);
-        Assert.All(Model().Switches.Where(s => s != debian), s => Assert.Equal("", s.Detail));
+        Assert.All(Model().Switches.Where(s => s != debian), s => Assert.Equal(s.Title == Switch.LookForUpdates ? "Once a day, GitHub sees your IP address" : "", s.Detail));
         foreach (var (name, theme) in new[] { ("light", Theme.Light), ("dark", Theme.Dark) })
         {
             var w = Open(model, theme);
@@ -356,7 +361,7 @@ public sealed class WindowTests : IDisposable
     public void Activity_has_a_heading_for_every_day_that_stays_right_after_midnight() => Sta(() =>
     {
         var clock = new Clock { Now = Now };
-        var model = new MainViewModel(_instance, _backend, clock) { Page = 1 };
+        var model = new MainViewModel(_instance, _backend, _updates, clock) { Page = 1 };
         model.Receive(new(ControlMessage.History) { Entries = [Sample[0] with { Time = Now.AddDays(-1) }, .. Sample] });
         string[] Headings()
         {
@@ -470,7 +475,7 @@ public sealed class WindowTests : IDisposable
         tray.Open += () => opened++;
         tray.Menu.Items[2].PerformClick();
         Assert.Equal(1, opened);
-        Assert.Equal(4, Enum.GetValues<Mood>().Select(TrayIcon.FileName).Distinct().Count());
+        Assert.Equal(5, Enum.GetValues<Mood>().Select(TrayIcon.FileName).Distinct().Count());
         return Task.CompletedTask;
     });
 }

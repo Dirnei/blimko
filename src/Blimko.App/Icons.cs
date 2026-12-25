@@ -77,7 +77,7 @@ internal sealed class IconView : FrameworkElement
             dc.DrawImage(image, new(new((ActualWidth - size.Width) / 2, (ActualHeight - size.Height) / 2), size));
             return;
         }
-        var symbol = icon.Symbol switch { Symbol.Key => "\uE8D7", Symbol.Lock => "\uE72E", Symbol.Power => "\uE7E8", Symbol.Bell => "\uEA8F", _ => "\uE756" };
+        var symbol = icon.Symbol switch { Symbol.Key => "\uE8D7", Symbol.Lock => "\uE72E", Symbol.Power => "\uE7E8", Symbol.Bell => "\uEA8F", Symbol.Update => "\uE895", _ => "\uE756" };
         var text = new FormattedText(symbol, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Symbols, ActualHeight * 0.75, Ink ?? Brushes.Gray, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         dc.DrawText(text, new((ActualWidth - text.Width) / 2, (ActualHeight - text.Height) / 2));
     }

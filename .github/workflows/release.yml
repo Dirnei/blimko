@@ -1,0 +1,91 @@
+name: Release
+
+# Prepares a draft. Nobody sees it until the maintainer has signed and published it with release.ps1.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  linux:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./build-linux.ps1 -Output out -Version $env:GITHUB_REF_NAME.Substring(1)
+        shell: pwsh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: out/blimko-wsl
+          if-no-files-found: error
+
+  package:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # both for the proof of where the files were built
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux
+          path: linux
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -LinuxHelper linux/blimko-wsl -Package
+      - name: Update between two real packages
+        shell: pwsh
+        run: ./tests/update-test.ps1 -LinuxHelper linux/blimko-wsl
+      - name: Checksums
+        shell: pwsh
+        run: ./checksums.ps1 -Package publish/package -Version $env:GITHUB_REF_NAME.Substring(1) -Output release
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/*
+          if-no-files-found: error
+
+  draft:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to create the draft
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          {
+            cat release/notes.md
+            printf '\n**Source:** https://github.com/%s/tree/%s\n\n```\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            cat release/checksums.txt
+            printf '```\n'
+          } > body.md
+          case "$GITHUB_REF_NAME" in *-*) test=--prerelease ;; *) test= ;; esac
+          gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag $test --title "Blimko ${GITHUB_REF_NAME#v}" --notes-file body.md

@@ -18,13 +18,14 @@ public static class Starter
 
     public static void StartApp(Instance instance) => Launch(instance.AppExe, ("--background " + instance.Arguments).Trim());
 
-    /// <summary>Stops bridge and app and waits until they are gone.</summary>
-    public static async Task StopAsync(Instance instance)
+    /// <summary>Stops the bridge, and the app too unless it is the one that asks, and waits until they are gone.</summary>
+    public static async Task StopAsync(Instance instance, bool app = true)
     {
-        AppSignal.Send(instance, AppSignal.Quit);
+        string[] programs = app ? [instance.BridgeExe, instance.SetupApp, instance.OwnApp] : [instance.BridgeExe];
+        if (app) AppSignal.Send(instance, AppSignal.Quit);
         await ControlClient.SendOnceAsync(instance.ControlPipe, new(ControlMessage.Quit), TimeSpan.FromSeconds(5)).ConfigureAwait(false);
-        for (var i = 0; i < 30 && Running(instance).Count > 0; i++) await Task.Delay(100).ConfigureAwait(false);
-        foreach (var id in Running(instance))
+        for (var i = 0; i < 30 && Running(programs).Count > 0; i++) await Task.Delay(100).ConfigureAwait(false);
+        foreach (var id in Running(programs))
         {
             try
             {
@@ -36,14 +37,14 @@ public static class Starter
         }
     }
 
-    private static List<int> Running(Instance instance)
+    private static List<int> Running(string[] programs)
     {
         var result = new List<int>();
-        foreach (var exe in new[] { instance.BridgeExe, instance.AppExe })
+        foreach (var exe in programs)
             foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
                 using (p)
                 {
-                    try { if (string.Equals(p.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) result.Add(p.Id); }
+                    try { if (string.Equals(p.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase) && p.Id != Environment.ProcessId) result.Add(p.Id); }
                     catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
                 }
         return result;

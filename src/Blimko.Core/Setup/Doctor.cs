@@ -110,6 +110,9 @@ public static partial class Doctor
         }
     }
 
+    /// <summary>What the user has to install or set before SSH can work. The status page shows everything else.</summary>
+    public static Check[] OpenSteps(DoctorFacts f) => [.. Judge(f).Where(c => c.Verdict == Verdict.Problem && c.Name is ("GnuPG" or "gpg-agent setting" or "Git"))];
+
     private static Check Git(DoctorFacts f)
     {
         var ssh = f.GitSsh;

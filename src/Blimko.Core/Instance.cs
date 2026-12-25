@@ -34,6 +34,16 @@ public sealed record Instance(string Suffix)
         return string.Equals(instance.BinFolder, bin, StringComparison.OrdinalIgnoreCase) ? instance : null;
     }
 
+    /// <summary>The installation that an app in the folder of the setup program belongs to, or null when it lies somewhere else.</summary>
+    public static Instance? OfSetupApp(string file)
+    {
+        file = Path.GetFullPath(file);
+        var name = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(file))) ?? "";
+        if (!name.Equals("Blimko", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("Blimko-", StringComparison.OrdinalIgnoreCase)) return null;
+        var instance = new Instance(name["Blimko".Length..]);
+        return string.Equals(instance.SetupApp, file, StringComparison.OrdinalIgnoreCase) ? instance : null;
+    }
+
     public bool IsDefault => Suffix == "";
     public string Arguments => IsDefault ? "" : "--instance " + Suffix[1..];
 
@@ -66,7 +76,16 @@ public sealed record Instance(string Suffix)
     public string BridgeExe => Path.Combine(BinFolder, "blimko-bridge.exe");
     public string PinExe => Path.Combine(BinFolder, "blimko-pin.exe");
     public string CliExe => Path.Combine(BinFolder, "blimko.exe");
-    public string AppExe => Path.Combine(AppFolder, "BlimkoApp.exe");
+    /// <summary>The app, from the setup program if it was used.</summary>
+    public string AppExe => HasSetup ? SetupApp : OwnApp;
+    /// <summary>The app as "blimko install" puts it there from a build.</summary>
+    public string OwnApp => Path.Combine(AppFolder, "BlimkoApp.exe");
+
+    /// <summary>The name of the package. Velopack uses it for the folder.</summary>
+    public string PackageId => "Blimko" + Suffix;
+    public string SetupFolder => Path.Combine(Local, PackageId);
+    public string SetupApp => Path.Combine(SetupFolder, "current", "BlimkoApp.exe");
+    public bool HasSetup => File.Exists(SetupApp);
     public string WslHelper => Path.Combine(BinFolder, "blimko-wsl");
 
     public string SettingsFile => Path.Combine(DataFolder, "settings.json");

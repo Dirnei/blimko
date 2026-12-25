@@ -18,7 +18,9 @@ Blimko uses no original code of `wsl-ssh-pageant`, so its BSD notice is not need
 ## Decisions
 
 ### Velopack for setup and app updates
-It offers setup, delta updates, release notes and an official .NET library, and separates checking, downloading and installing. A self-written updater was rejected because replacing running programs has many special cases. winget alone was rejected because it does not tell users about updates.
+It offers setup and an official .NET library, and separates checking, downloading and installing. A self-written updater was rejected because replacing running programs has many special cases. winget alone was rejected because it does not tell users about updates.
+
+Delta updates are off: Blimko downloads the full package itself and checks it before Velopack sees it. Velopack's habit of installing downloaded updates at the next start is switched off, because nothing may be installed without consent.
 
 The package ID is `Blimko`, so the app moves to `%LOCALAPPDATA%\Blimko`. The old `app` folder of the first version is removed after a successful start.
 
@@ -34,12 +36,16 @@ Old files are deleted at the next start. The WSL helper is replaced the same way
 ### Own signature on top
 Each release contains `checksums.txt` with version, file names and SHA-256 values, and a signature of it in the format of `ssh-keygen -Y sign`. The format is documented, can be made with a key on a YubiKey, and users can check it with a tool that Windows already has. The app verifies the signature and the downloaded package before it hands over to Velopack.
 
-Two public keys are built in: the daily one and a spare one kept offline, so a lost key does not end updates. The release keys are separate from the maintainer's login key. Alternatives: relying on the Windows signature was rejected, because SignPath's certificate is shared by many projects. Signing inside GitHub Actions was rejected, because a stolen account could then sign.
+Release notes are a signed file too. Blimko only reads files of the release and does not use GitHub's API. The keys are ECDSA P-256, in a file or on a security key (`ecdsa-sk`), because .NET can check these without another library.
+
+Two public keys are built in, from the file `release-keys`: the daily one and a spare one kept offline, so a lost key does not end updates. The release keys are separate from the maintainer's login key. Alternatives: relying on the Windows signature was rejected, because SignPath's certificate is shared by many projects. Signing inside GitHub Actions was rejected, because a stolen account could then sign.
 
 ### Release steps
 1. A tag `v1.3.0` starts the workflow: test, build, package, checksums, draft release.
 2. The maintainer runs `release.ps1 v1.3.0`. It downloads the draft, shows commit and checksums, signs, uploads the signature and publishes after a confirmation.
 3. The winget manifest is created and submitted by the maintainer.
+
+A stolen account could exchange the files of the draft before they are signed. The workflow therefore records where they were built (GitHub's artifact attestation), and `release.ps1` only signs files that come from the release workflow and from the commit that the tag has on the maintainer's PC.
 
 Workflow actions are pinned to commit IDs and get only the rights they need.
 
@@ -48,6 +54,10 @@ Velopack's install hook must finish within 30 seconds and shows no window. It th
 
 ### Windows code signing comes last
 The first releases are not signed for Windows, so SmartScreen may warn. The README says this openly. Once SignPath accepts the project, signing is added to the workflow before packaging. The change is complete without it.
+
+## Tested
+
+- With "init" properties, .NET's JSON reader sets a missing value to false or null and ignores its default. A settings file of an older version would have switched the daily check off. `Settings` therefore uses "set".
 
 ## Risks / Trade-offs
 

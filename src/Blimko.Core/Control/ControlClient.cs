@@ -55,10 +55,10 @@ public sealed class ControlClient(string pipeName) : IAsyncDisposable
 
     /// <summary>
     /// Says that a PIN window opens in this process and asks which signature requests are open. Returns null when the
-    /// bridge does not answer in time. The PIN window waits for this, so it does not read the history that the
+    /// bridge does not answer in time. Without a process it only asks. The PIN window waits for this, so it does not read the history that the
     /// bridge sends to everyone.
     /// </summary>
-    public static async Task<WaitingRequest[]?> OpenRequestsAsync(string pipeName, TimeSpan timeout, int process) =>
+    public static async Task<WaitingRequest[]?> OpenRequestsAsync(string pipeName, TimeSpan timeout, int? process) =>
         (await AskAsync(pipeName, new(ControlMessage.OpenRequests) { Process = process }, timeout).ConfigureAwait(false))?.Requests;
 
     public static Task PromptClosedAsync(string pipeName, TimeSpan timeout, int process) => AskAsync(pipeName, new(ControlMessage.PromptClosed) { Process = process }, timeout);

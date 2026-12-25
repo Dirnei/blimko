@@ -26,8 +26,9 @@ try
     return args switch
     {
         ["install", .. var o] when o.All(x => x is "--replace-ssh-auth-sock" or "--keep-ssh-auth-sock") => await InstallAsync(instance, o),
-        ["uninstall"] => await new Installer(instance, Console.WriteLine, _ => null).UninstallAsync(new WslHost()) ? 0 : 1,
+        ["uninstall", .. var o] when o is [] or ["--keep-app"] => await new Installer(instance, Console.WriteLine, _ => null).UninstallAsync(new WslHost(), app: o is []) ? 0 : 1,
         ["start"] => await StartAsync(instance),
+        ["start", "--after", var setup] when int.TryParse(setup, out var id) => await StartAfterAsync(instance, id),
         ["status"] => await StatusAsync(instance),
         ["doctor"] => await DoctorAsync(instance),
         [] or ["--help" or "-h" or "help"] => Say(Usage, 0),
@@ -69,6 +70,19 @@ static async Task<int> StartAsync(Instance instance)
     Starter.StartApp(instance);
     return await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(10)) is null
         ? Say($"The bridge did not start. The reason may be in {instance.LogFile}", 1) : Say("Blimko is running.", 0);
+}
+
+// The setup program runs this. It ends every app in its folder before it is done.
+static async Task<int> StartAfterAsync(Instance instance, int setup)
+{
+    try
+    {
+        using var p = System.Diagnostics.Process.GetProcessById(setup);
+        await p.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2));
+    }
+    catch (Exception e) when (e is ArgumentException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception) { } // it is done already
+    if (File.Exists(instance.AppExe)) Starter.StartApp(instance);
+    return 0;
 }
 
 static async Task<int> StatusAsync(Instance instance)

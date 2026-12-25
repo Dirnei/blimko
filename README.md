@@ -6,12 +6,13 @@ Your YubiKey for SSH, on Windows and WSL.
 
 You need [Gpg4win](https://www.gpg4win.org) with `enable-putty-support` in `gpg-agent.conf`.
 
-There are no releases yet. Build it with `.\build.ps1`, then:
+Download `Blimko-win-Setup.exe` from the [latest release](https://github.com/Dirnei/blimko/releases/latest) and run it. No admin rights needed.
+
+The files are not signed for Windows yet, so SmartScreen may warn. Check the download, then choose "More info" and "Run anyway".
 
 ```powershell
-.\publish\bin\blimko.exe install     # no admin rights needed
-.\publish\bin\blimko.exe doctor      # when SSH does not work
-.\publish\bin\blimko.exe uninstall
+blimko doctor      # when SSH does not work, in %LOCALAPPDATA%\Programs\Blimko\bin
+blimko uninstall   # or in the Windows settings
 ```
 
 To use it in WSL, switch your system on in Blimko's settings.
@@ -21,5 +22,28 @@ To use it in WSL, switch your system on in Blimko's settings.
 Switch on "Use Blimko for the PIN window" in the settings to see which program needs your PIN. Never enter the PIN when you did not start anything.
 
 To go back without Blimko, remove the line `pinentry-program ...blimko-pin.exe` from `gpg-agent.conf` and run `gpgconf --reload gpg-agent`.
+
+## Updates
+
+Blimko asks GitHub once a day for a new version. Nothing is installed without you. You can switch this off in the settings.
+
+## Check a download
+
+Put `Blimko-win-Setup.exe`, `checksums.txt` and `checksums.txt.sig` from the release and [release-keys](release-keys) from this repository into one folder:
+
+```powershell
+cmd /c "ssh-keygen -Y verify -f release-keys -I release@blimko -n blimko-release -s checksums.txt.sig < checksums.txt"
+(Get-FileHash Blimko-win-Setup.exe).Hash -in (-split (Get-Content checksums.txt -Raw))
+```
+
+The first command must say "Good", the second "True".
+
+## Build
+
+`.\build.ps1`, then `.\publish\bin\blimko.exe install`
+
+## Licence
+
+[AGPL-3.0](LICENSE)
 
 Inspired by [wsl-ssh-pageant](https://github.com/benpye/wsl-ssh-pageant).

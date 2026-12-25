@@ -147,9 +147,34 @@
       </ControlTemplate>
     </TabControl.Template>
 
-    <TabItem Header="Status" Style="{StaticResource Tab}">
+    <TabItem x:Name="StatusTab" Header="Status" Style="{StaticResource Tab}">
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel Margin="22">
+        <Grid Margin="22">
+        <StackPanel Visibility="{Binding ShowUpdate, Converter={StaticResource Visible}}">
+          <Grid Margin="0,0,0,18">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <Border Width="130" Height="130" CornerRadius="22" Background="#FFD23F" VerticalAlignment="Top">
+              <Image x:Name="NewFace" Margin="12" Stretch="Uniform" />
+            </Border>
+            <TextBlock Grid.Column="1" Text="{Binding Update.Title}" Style="{StaticResource Title}" Margin="22,0,0,0" VerticalAlignment="Center" />
+          </Grid>
+          <Border Background="{DynamicResource Soft}" CornerRadius="9" Padding="16,10" Margin="0,0,0,14">
+            <app:NotesView Notes="{Binding Update.Notes}" />
+          </Border>
+          <Border Style="{StaticResource RowLine}"><DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Update.Installed, Mode=OneTime}" FontWeight="SemiBold" /><TextBlock Text="Installed" Style="{StaticResource Strong}" />
+          </DockPanel></Border>
+          <Border Style="{StaticResource RowLine}"><DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="Valid" FontWeight="SemiBold" Foreground="{DynamicResource Go}" /><TextBlock Text="Signature" Style="{StaticResource Strong}" />
+          </DockPanel></Border>
+          <WrapPanel Margin="0,12,0,0">
+            <Button Content="Update now" Command="{Binding Update.Install}" IsEnabled="{Binding Update.Idle}" Style="{StaticResource Plain}" Background="{DynamicResource Go}" Foreground="{DynamicResource GoInk}" />
+            <Button Content="View changes on GitHub" Command="{Binding Update.OpenChanges}" Style="{StaticResource Plain}" />
+            <Button Content="Later" Command="{Binding Update.Later}" IsEnabled="{Binding Update.Idle}" Style="{StaticResource Plain}" />
+          </WrapPanel>
+          <TextBlock Text="{Binding Update.Message}" Style="{StaticResource Detail}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <StackPanel Visibility="{Binding ShowStatus, Converter={StaticResource Visible}}">
           <Grid Margin="0,0,0,18">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
             <Border Width="130" Height="130" CornerRadius="22" Background="#FFD23F" VerticalAlignment="Top">
@@ -175,7 +200,20 @@
             <TextBlock Text="Linux systems (WSL)" Style="{StaticResource Heading}" />
             <ItemsControl ItemsSource="{Binding View.WslRows}" ItemTemplate="{StaticResource StatusRow}" Focusable="False" />
           </StackPanel>
+          <StackPanel Visibility="{Binding HasSteps, Converter={StaticResource Visible}}">
+            <TextBlock Text="Open steps" Style="{StaticResource Heading}" />
+            <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource RowLine}">
+                    <StackPanel><TextBlock Text="{Binding Name}" Style="{StaticResource Strong}" /><TextBlock Text="{Binding NextStep}" Style="{StaticResource Small}" /></StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
         </StackPanel>
+        </Grid>
       </ScrollViewer>
     </TabItem>
 
@@ -238,6 +276,12 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
         <StackPanel Margin="22,12">
           <ItemsControl ItemsSource="{Binding WindowsSwitches}" ItemTemplate="{StaticResource SwitchRow}" Focusable="False" />
+          <Border Style="{StaticResource RowLine}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Look now" Command="{Binding Update.LookNow}" IsEnabled="{Binding Update.Idle}" Style="{StaticResource Plain}" Margin="14,0,4,0" AutomationProperties.Name="Look for updates now" />
+              <StackPanel VerticalAlignment="Center" Margin="42,0,0,0"><TextBlock Text="{Binding Update.Installed, Mode=OneTime, StringFormat='Version {0}'}" Style="{StaticResource Strong}" /><TextBlock Text="{Binding Update.Message}" Style="{StaticResource Detail}" AutomationProperties.LiveSetting="Polite" /></StackPanel>
+            </DockPanel>
+          </Border>
           <StackPanel Visibility="{Binding HasWsl, Converter={StaticResource Visible}}">
             <TextBlock Text="Linux systems (WSL)" Style="{StaticResource Heading}" />
             <ItemsControl ItemsSource="{Binding WslSwitches}" ItemTemplate="{StaticResource SwitchRow}" Focusable="False" />

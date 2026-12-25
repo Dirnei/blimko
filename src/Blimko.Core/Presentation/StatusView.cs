@@ -5,12 +5,12 @@ using Blimko.Core.Control;
 namespace Blimko.Core.Presentation;
 
 /// <summary>Blimko's face, in the order in which the states win.</summary>
-public enum Mood { Waiting, Asleep, Missing, Ready }
+public enum Mood { Waiting, Asleep, Missing, Curious, Ready }
 
-public enum UserAction { CancelRequest, Repair, ShowLog, StartBridge }
+public enum UserAction { CancelRequest, Repair, ShowLog, StartBridge, ShowUpdate, UseBlimko, KeepOtherAgent }
 
 /// <summary>Drawn when there is no picture.</summary>
-public enum Symbol { Key, Lock, Terminal, Power, Bell }
+public enum Symbol { Key, Lock, Terminal, Power, Bell, Update }
 
 /// <summary>Which picture to show: that of a WSL system, a program file or one of Blimko's faces. The app looks for it.</summary>
 public sealed record IconRef(Symbol Symbol)
@@ -46,12 +46,17 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
     /// <summary>Whether SSH in Windows can use the key right now.</summary>
     public bool SshWorks { get; init; }
     public bool HasWsl => WslRows.Any();
+    /// <summary>A new version the user can install, whatever else is going on.</summary>
+    public Version? Update { get; init; }
 
     /// <param name="s">The bridge's state, or null when it does not run.</param>
     /// <param name="wslSystems">The WSL systems that are switched on.</param>
     /// <param name="otherAgent">SSH_AUTH_SOCK does not point to Blimko.</param>
-    public static StatusView From(BridgeState? s, IReadOnlyCollection<string> wslSystems, bool incompatible = false, bool otherAgent = false) => Head(s, incompatible, otherAgent) with
+    /// <param name="update">A new version that is not hidden.</param>
+    /// <param name="keepOtherAgent">The user decided that, so there is no question.</param>
+    public static StatusView From(BridgeState? s, IReadOnlyCollection<string> wslSystems, bool incompatible = false, bool otherAgent = false, Version? update = null, bool keepOtherAgent = false) => Head(s, incompatible, otherAgent, update, keepOtherAgent) with
     {
+        Update = update,
         SshWorks = s is { Agent: AgentState.Running, KeyPresent: true, Problem: null } && !otherAgent,
         Rows =
         [
@@ -66,7 +71,7 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
         ],
     };
 
-    private static StatusView Head(BridgeState? s, bool incompatible, bool otherAgent)
+    private static StatusView Head(BridgeState? s, bool incompatible, bool otherAgent, Version? update, bool keepOtherAgent)
     {
         if (incompatible)
             return new(Mood.Asleep, "We do not understand each other", "Install Blimko again.", "Blimko: install it again, the versions do not match");
@@ -94,8 +99,12 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
         if (s.Problem is not null)
             return new(Mood.Missing, "Where is my hat?", "Your YubiKey does not answer.", "Blimko: YubiKey not found, it does not answer")
                 { Buttons = [new("Fix it", UserAction.Repair, Primary: true), new("Show details", UserAction.ShowLog)] };
+        if (update is not null)
+            return new(Mood.Curious, "Something new!", $"Blimko {update}", $"Blimko: version {update} is available")
+                { Buttons = [new("See what is new", UserAction.ShowUpdate, Primary: true)] };
         if (otherAgent)
-            return new(Mood.Ready, "SSH uses another agent", "To change that, run: blimko install", "Blimko: your YubiKey is ready, but SSH uses another agent");
+            return new(Mood.Ready, "SSH uses another agent", "", "Blimko: your YubiKey is ready, but SSH uses another agent")
+                { Buttons = keepOtherAgent ? [] : [new("Use Blimko", UserAction.UseBlimko, Primary: true), new("Keep the other", UserAction.KeepOtherAgent)] };
         return new(Mood.Ready, "All good!", "Your YubiKey is ready.", "Blimko: your YubiKey is ready");
     }
 

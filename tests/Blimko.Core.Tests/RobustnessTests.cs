@@ -31,6 +31,15 @@ public sealed class SettingsTests : IDisposable
     public void Dispose() { if (Directory.Exists(_instance.DataFolder)) Directory.Delete(_instance.DataFolder, true); }
 
     [Fact]
+    public void Settings_that_an_older_version_did_not_know_get_their_defaults()
+    {
+        Directory.CreateDirectory(_instance.DataFolder);
+        File.WriteAllText(_instance.SettingsFile, """{"notifications":false}""");
+        var s = Settings.Read(_instance);
+        Assert.Equal((false, true, true, 0), (s.Notifications, s.StartWithWindows, s.LookForUpdates, s.WslSystems.Length));
+    }
+
+    [Fact]
     public void Change_while_the_file_is_locked_loses_nothing()
     {
         new Settings { PreviousAuthSock = "old", WslSystems = ["Debian"] }.Save(_instance);

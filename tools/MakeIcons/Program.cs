@@ -12,7 +12,7 @@ string logos = args[0], target = args[1];
 int[] small = [16, 20, 24, 32, 40, 48];
 var preview = new List<(string Name, BitmapSource[] Images)>();
 
-foreach (var mood in new[] { "ready", "touch", "missing", "asleep" })
+foreach (var mood in new[] { "ready", "touch", "missing", "asleep", "update" })
 {
     // The dark outline disappears on a dark taskbar. That looks better than a light line around it.
     var images = small.Select(s => Render(Path.Combine(logos, $"tray-{mood}.svg"), s)).ToArray();

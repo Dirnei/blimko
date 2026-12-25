@@ -15,5 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Blimko.Core\Blimko.Core.csproj" />
+    <!-- Only built, because the update tests start it. -->
+    <ProjectReference Include="..\..\src\Blimko.Bridge\Blimko.Bridge.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
