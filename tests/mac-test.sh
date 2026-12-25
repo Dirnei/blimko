@@ -1,8 +1,7 @@
 #!/bin/sh
 # Installs a build next to a real Blimko as the instance "lt", signs in with a key of software and uninstalls it again.
 # Uses an own GPG folder. Needs GnuPG.
-#   mac-test.sh PROGRAMS [NEWER]    Two outputs of build-unix.sh. With NEWER, both need the package ID Blimko-lt, and the
-#                                   packages are tested too: the first start and the update.
+#   mac-test.sh PROGRAMS    The output of build-unix.sh. If it was made with "packages", their first start and update are tested too.
 set -u
 B=$(cd "$1" && pwd) P="$HOME/Library/Application Support/Blimko-lt" failed=0
 SOCK="$P/run/ssh.sock" cli="$P/bin/blimko"
@@ -45,14 +44,14 @@ ok 'uninstall' "$cli" uninstall --instance lt
 ok 'nothing is left' within 5 gone
 if [ -e /tmp/blimko-zshrc ]; then ok '.zshrc is as before' cmp /tmp/blimko-zshrc "$HOME/.zshrc"; else ok 'no .zshrc as before' test ! -e "$HOME/.zshrc"; fi
 
-if [ $# -gt 1 ]; then
-  N=$(cd "$2" && pwd) work=$(cd "$(mktemp -d /tmp/blimko-package.XXXXXX)" && pwd -P) # /tmp is a link
+if [ -d "$B/test-old" ]; then
+  work=$(cd "$(mktemp -d /tmp/blimko-package.XXXXXX)" && pwd -P) # /tmp is a link
   app="$work/Blimko-lt.app"
-  file() { ls "$1"/package/*-osx-full.nupkg; }
+  file() { ls "$B/$1"/*-osx-full.nupkg; }
   version() { basename "$(file "$1")" | sed 's/.*-\([0-9.]*\)-osx.*/\1/'; }
-  old=$(version "$B") new=$(version "$N")
+  old=$(version test-old) new=$(version test-new)
   # Not installed, because the installer would start the app as the user's real Blimko.
-  ok 'the installer contains the app' sh -c "pkgutil --expand-full '$B/package/Blimko-lt-osx-Setup.pkg' '$work/pkg' && mv \"\$(find '$work/pkg' -name Blimko-lt.app | head -n 1)\" '$app'"
+  ok 'the installer contains the app' sh -c "pkgutil --expand-full '$B/test-old/Blimko-lt-osx-Setup.pkg' '$work/pkg' && mv \"\$(find '$work/pkg' -name Blimko-lt.app | head -n 1)\" '$app'"
 
   # The new version is published in a folder that only test instances look at, signed with a throwaway key.
   usb
@@ -61,7 +60,7 @@ set -e
 umask 077
 mkdir "$P/data/test-release"
 cd "$P/data/test-release"
-cp "$(file "$N")" .
+cp "$(file test-new)" .
 echo '## Test' > notes.md
 (echo "Blimko $new"; shasum -a 256 *.nupkg notes.md) > "$work/sums"
 mv "$work/sums" checksums.txt

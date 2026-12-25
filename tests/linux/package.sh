@@ -1,9 +1,9 @@
 . "$(dirname "$0")/lib.sh"
 key ''
-version() { basename "$1"/package/*-full.nupkg | sed 's/.*-\([0-9.]*\)-linux.*/\1/'; }
-old=$(version /blimko) new=$(version /newer)
+version() { basename "$1"/*-full.nupkg | sed 's/.*-\([0-9.]*\)-linux.*/\1/'; }
+old=$(version /blimko/test-old) new=$(version /blimko/test-new)
 app=/home/tester/Downloads/Blimko.AppImage
-t "mkdir Downloads && cp /blimko/package/*.AppImage $app && chmod +x $app && cp .bashrc /tmp/bashrc"
+t "mkdir Downloads && cp /blimko/test-old/*.AppImage $app && chmod +x $app && cp .bashrc /tmp/bashrc"
 start_desktop
 DESKTOP="$DESKTOP SSH_AUTH_SOCK=/tmp/other"
 
@@ -12,7 +12,7 @@ cat > /tmp/publish.sh <<E
 set -e
 mkdir $P/data/test-release
 cd $P/data/test-release
-cp /newer/package/*-full.nupkg .
+cp /blimko/test-new/*-full.nupkg .
 echo '## Test' > notes.md
 (echo "Blimko $new"; sha256sum *.nupkg notes.md) > /tmp/sums
 mv /tmp/sums checksums.txt

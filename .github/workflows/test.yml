@@ -5,75 +5,133 @@ on:
     branches: ['**']
   pull_request:
   workflow_call: # by the release
+    inputs:
+      version:
+        type: string
+
+env:
+  VERSION: ${{ inputs.version || 'v0.1.0' }}
 
 permissions:
   contents: read
 
+# A new push replaces the run of the one before.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  windows:
+    name: "Windows: unit tests"
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dotnet build Blimko.slnx
-      - run: dotnet test Blimko.slnx --no-build
-      - run: ./tests/release-test.ps1
+      - name: Build
+        run: dotnet build Blimko.slnx
+      - name: Unit tests
+        run: dotnet test Blimko.slnx --no-build
+      - name: Test release.ps1 against a pretend GitHub
+        run: ./tests/release-test.ps1
         shell: powershell
 
-  linux:
+  linux-unit:
+    name: "Linux: unit tests"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dotnet test src/Blimko.Tests
-      - run: foreach ($v in '0.0.1', '0.0.2') { ./build-linux.ps1 -Output "out/$v" -Version $v -PackageId Blimko-lt }
+      - name: Unit tests
+        run: dotnet test src/Blimko.Tests
+
+  linux:
+    name: "Linux: build, test and keep the package"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the programs once and pack them for release and tests
+        run: ./build-linux.ps1 -Output out -Version $env:VERSION.Substring(1) -Package
         shell: pwsh
       - name: Open the AppImage on this Ubuntu
         run: |
           app=/tmp/Blimko.AppImage
-          cp out/0.0.1/package/*.AppImage $app
+          cp out/package/Blimko.AppImage $app
           chmod +x $app
           $app --appimage-mount > /tmp/mounted 2>&1 &
           sleep 3
           cat /tmp/mounted
           ls -l "$(head -n 1 /tmp/mounted)/usr/bin/BlimkoApp"
           kill $!
-      - run: ./tests/linux-test.ps1 -Programs out/0.0.1 -Newer out/0.0.2
+      - name: Test commands, repair, desktop and update
+        run: ./tests/linux-test.ps1 -Programs out
         shell: pwsh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Keep logs and pictures
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: linux-test
-          path: out/0.0.1/results
+          path: out/results
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-package
+          path: |
+            out/bin/blimko
+            out/package/Blimko.AppImage
+            out/package/*-full.nupkg
+          if-no-files-found: error
 
   mac:
+    name: "macOS: build, test and keep the package"
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: sh build-unix.sh "$PWD/out/old" 0.0.1 Blimko-lt
-      - run: sh build-unix.sh "$PWD/out/new" 0.0.2 Blimko-lt
-      - run: brew list gnupg > /dev/null 2>&1 || brew install --quiet gnupg
-      - run: sh tests/mac-test.sh out/old out/new
-      - run: dotnet test src/Blimko.Tests
+      - name: Build the programs once and pack them for release and tests
+        run: sh build-unix.sh "$PWD/out" "${VERSION#v}" packages
+      - name: Install GnuPG
+        run: brew list gnupg > /dev/null 2>&1 || brew install --quiet gnupg
+      - name: Test commands, first start, update and uninstall
+        run: sh tests/mac-test.sh out
+      - name: Unit tests
+        run: dotnet test src/Blimko.Tests
         if: always()
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Keep the picture
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: mac
-          path: out/old/screen.png
+          name: mac-test
+          path: out/screen.png
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-package
+          path: |
+            out/package/*-Setup.pkg
+            out/package/*-full.nupkg
+          if-no-files-found: error

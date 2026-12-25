@@ -1,6 +1,7 @@
 # Installs a package, updates it to the next one through the app and uninstalls it, all as the instance "uptest" next to
-# a real Blimko. Without -Old and -New it builds both. Shows a tray icon for a moment.
-param([string]$Old, [string]$New, [string]$LinuxHelper)
+# a real Blimko. Shows a tray icon for a moment.
+#   -Built  The output of build.ps1. Without it, they are built. The version to update to is always built.
+param([string]$Built, [string]$LinuxHelper)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $id = 'Blimko-uptest'
@@ -49,14 +50,17 @@ function Remove-Everything {
 
 foreach ($p in $app, $programs, $data, $registry) { if (Test-Path $p) { throw "$p is left from another run. Look at it and remove it first." } }
 try {
-    $versions = '0.0.1', '0.0.2'
-    if ($Old) { $versions = @($Old, $New | ForEach-Object { if ((Get-ChildItem $_ -Filter *-full.nupkg).Name -match '-(\d+\.\d+\.\d+)-full') { $Matches[1] } }) }
-    else {
-        foreach ($v in $versions) {
-            $output = & "$root\build.ps1" -Output "$dir\$v" -Version $v -LinuxHelper $LinuxHelper -Package -PackageId $id
-            if (-not (Test-Path "$dir\$v\package\*-Setup.exe")) { throw "Building $v failed: $($output | Select-Object -Last 20 | Out-String)" }
-        }
-        $Old = "$dir\0.0.1\package"; $New = "$dir\0.0.2\package"
+    function Build([string]$Version) {
+        $output = & "$root\build.ps1" -Output "$dir\$Version" -Version $Version -LinuxHelper $LinuxHelper
+        if (-not (Test-Path "$dir\$Version\app\BlimkoApp.exe")) { throw "Building $Version failed: $($output | Select-Object -Last 20 | Out-String)" }
+        "$dir\$Version"
+    }
+    if (-not $Built) { $Built = Build '0.1.0' }
+    $Built = (Resolve-Path $Built).Path
+    $versions = @((Get-Version "$Built\app\BlimkoApp.exe"), '99.0.0')
+    $Old = "$dir\old"; $New = "$dir\new"
+    foreach ($p in @($Built, $versions[0], $Old), @((Build $versions[1]), $versions[1], $New)) {
+        & "$root\pack.ps1" -Programs $p[0] -Version $p[1] -Output $p[2] -PackageId $id | Out-Null
     }
 
     # The new version is published in a folder that only test instances look at, signed with a throwaway key.
@@ -107,7 +111,7 @@ try {
     Assert ((Get-Version "$app\current\BlimkoApp.exe") -eq $versions[1]) "the app is $($versions[1])"
     Assert (Wait-For { Test-Task } 5) 'the task still exists'
     Assert ((Get-ItemProperty "$registry\Environment").SSH_AUTH_SOCK -eq 'someone-else') 'SSH_AUTH_SOCK is still unchanged'
-    Assert (Wait-For { $h = Get-Content "$data\activity.jsonl" -Raw; $h.Contains("Version $($versions[0])") -and $h.Contains("Version $($versions[1])") } 5) 'the history was kept'
+    Assert (Wait-For { $h = Get-Content "$data\activity.jsonl" -Raw; $h.Contains("Version $($versions[0] -replace '-.*')") -and $h.Contains("Version $($versions[1])") } 5) 'the history was kept'
     Assert ((Get-Content "$data\settings.json" -Raw) -match '"notifications":\s*false') 'the settings were kept'
 
     # Uninstall as the Windows settings do

@@ -2,8 +2,7 @@
 #   -Version      The version of all programs, 0.1.0 without it.
 #   -LinuxHelper  An already built blimko-wsl, so that Docker is not needed.
 #   -Package      Also makes the setup program and the update package in .\publish\package.
-#   -PackageId    Another name lets a test install the package next to the real Blimko.
-param([string]$Output = "$PSScriptRoot\publish", [string]$Version = '0.1.0', [string]$LinuxHelper, [switch]$Package, [string]$PackageId = 'Blimko')
+param([string]$Output = "$PSScriptRoot\publish", [string]$Version = '0.1.0', [string]$LinuxHelper, [switch]$Package)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+(-[a-z0-9.]+)?$') { throw "Not a version: $Version" }
 
@@ -46,15 +45,7 @@ try {
     }
 
     if ($Package) {
-        # The package is the app, with the other programs in a folder of their own.
-        Copy-Item "$Output\app" "$Output\content" -Recurse
-        Copy-Item "$Output\bin" "$Output\content\bin" -Recurse
-        Invoke-Checked { dotnet tool restore }
-        Invoke-Checked {
-            dotnet vpk pack --packId $PackageId --packVersion $Version --packDir "$Output\content" --mainExe BlimkoApp.exe --packTitle $PackageId --packAuthors Dirnei `
-                --icon src\Blimko.Desktop\Icons\blimko.ico --shortcuts StartMenuRoot --delta None --noPortable --outputDir "$Output\package"
-        }
-        Remove-Item "$Output\content" -Recurse
+        & "$PSScriptRoot\pack.ps1" -Programs $Output -Version $Version -Output "$Output\package"
     }
 }
 finally { Pop-Location }

@@ -50,5 +50,5 @@ start_systemd
 # Looks like a YubiKey. The bridge of a test instance reads this folder and not the real one.
 t "mkdir -p $P/data/test-usb/1-1 && echo 1050 > $P/data/test-usb/1-1/idVendor"
 # The files come from another computer, where they may have lost the right to run.
-cp -r /blimko /opt/blimko; chmod -R a+rX /opt/blimko; chmod +x /opt/blimko/bin/blimko* /opt/blimko/app/BlimkoApp 2> /dev/null
+mkdir /opt/blimko; cp -r /blimko/bin /blimko/app /opt/blimko/; chmod -R a+rX /opt/blimko; chmod +x /opt/blimko/bin/blimko* /opt/blimko/app/BlimkoApp 2> /dev/null
 B=/opt/blimko

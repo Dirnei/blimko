@@ -10,49 +10,14 @@ permissions:
 
 jobs:
   test:
+    name: Build and test
     uses: ./.github/workflows/test.yml
-
-  linux:
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: ./build-linux.ps1 -Output out -Version $env:GITHUB_REF_NAME.Substring(1) -PackageId Blimko
-        shell: pwsh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: linux
-          path: |
-            out/bin/blimko
-            out/package/Blimko.AppImage
-            out/package/*-full.nupkg
-          if-no-files-found: error
-
-  mac:
-    needs: test
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - run: sh build-unix.sh "$PWD/out" "${GITHUB_REF_NAME#v}" Blimko
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mac
-          path: |
-            out/package/*-Setup.pkg
-            out/package/*-full.nupkg
-          if-no-files-found: error
+    with:
+      version: ${{ github.ref_name }}
 
   package:
-    needs: [linux, mac]
+    name: "Windows: build and test the setup, then collect all files"
+    needs: test # so nothing is released unless every test passed
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:
@@ -60,61 +25,71 @@ jobs:
       id-token: write # both for the proof of where the files were built
       attestations: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Get the Linux package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux
+          name: linux-package
           path: linux
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Get the macOS package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: mac
+          name: mac-package
           path: mac
-      - name: Build
+      - name: Build the setup and the update package
         shell: powershell
         run: ./build.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -LinuxHelper linux/bin/blimko -Package
-      - name: Update between two real packages
+      - name: Install, update and uninstall real packages
         shell: powershell
-        run: ./tests/update-test.ps1 -LinuxHelper linux/bin/blimko
-      - name: Checksums
+        run: ./tests/update-test.ps1 -Built publish -LinuxHelper linux/bin/blimko
+      - name: Collect the files of all systems and write the checksums
         shell: powershell
         run: |
           Copy-Item linux/package/*, mac/* publish/package
           ./checksums.ps1 -Package publish/package -Version $env:GITHUB_REF_NAME.Substring(1) -Output release
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - name: Prove where the files were built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         id: proof
         with:
           subject-path: release/*
       - name: Keep the proof
         shell: powershell
         run: New-Item proof -ItemType Directory | Out-Null; Copy-Item '${{ steps.proof.outputs.bundle-path }}' proof/proof.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Hand over the proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: proof
           path: proof/proof.json
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Hand over the release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: release/*
           if-no-files-found: error
 
   draft:
+    name: Create the draft on GitHub
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write # to create the draft
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Get the proof
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: proof
           path: proof
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Get the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: release
