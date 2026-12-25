@@ -14,3 +14,9 @@ public sealed class UnixFactAttribute : FactAttribute
 {
     public UnixFactAttribute() { if (OperatingSystem.IsWindows()) Skip = "Only for Linux and macOS."; }
 }
+
+/// <summary>A test for something that only Linux has.</summary>
+public sealed class LinuxFactAttribute : FactAttribute
+{
+    public LinuxFactAttribute() { if (!OperatingSystem.IsLinux()) Skip = "Only for Linux."; }
+}

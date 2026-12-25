@@ -116,12 +116,22 @@ public class PinSessionTests
     }
 
     [Fact]
-    public void Self_test_is_cancelled_without_a_window()
+    public void Self_test_is_cancelled_without_a_window() =>
+        Assert.Contains(SelfTest(OperatingSystem.IsLinux() ? ":9" : null), s => s.Contains("Operation cancelled"));
+
+    [LinuxFact]
+    public void Self_test_without_a_display_says_so() =>
+        Assert.Contains(SelfTest(""), s => s.Contains("No window"));
+
+    /// <summary>A window, even one that never shows, pushes the windows of whoever runs the self-test behind others.</summary>
+    /// <param name="display">What DISPLAY says while the test runs, or null to leave it alone.</param>
+    private string[] SelfTest(string? display)
     {
-        // A window, even one that never shows, pushes the windows of whoever runs the self-test behind others.
         var window = PinProgram.Window(test: true, (_, _, _) => throw new InvalidOperationException("a window opened"), controlPipe: null, othersUseGnuPg: () => false);
-        var said = Talk(window, () => null, "SETDESC Test", "SETPROMPT PIN", "GETPIN", "BYE");
-        Assert.Contains(said, s => s.Contains("Operation cancelled"));
+        var before = display is null ? null : Unix.Variable("DISPLAY");
+        if (display is not null) Unix.setenv("DISPLAY", display, 1);
+        try { return Talk(window, () => null, "SETDESC Test", "SETPROMPT PIN", "GETPIN", "BYE"); }
+        finally { if (display is not null) Unix.setenv("DISPLAY", before ?? "", 1); }
     }
 
     [Fact]
