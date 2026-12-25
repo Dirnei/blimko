@@ -32,7 +32,7 @@ public unsafe partial class PinWindowTests
         PinWindow? w = null;
         w = new(Icon("pin-face.ico"), Icon("tray-touch.ico"))
         {
-            Hidden = true, Dpi = dpi, Colors = dark ? PinColors.Night : PinColors.Light,
+            Hidden = true, Dpi = dpi, Colors = dark ? PinColors.Night : PinColors.Light, IconWait = TimeSpan.FromSeconds(10), // a slow computer must not change the pictures
             Ready = h =>
             {
                 GetWindowThreadProcessId(GetForegroundWindow(), out var front);

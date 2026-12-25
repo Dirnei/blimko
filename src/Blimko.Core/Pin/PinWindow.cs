@@ -56,6 +56,8 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
 
     /// <summary>For tests and the self-test: far outside the screen, without focus and without a taskbar button.</summary>
     public bool Hidden { get; init; }
+    /// <summary>How long the window waits for the icon of the program that asks. After that it shows a symbol.</summary>
+    internal TimeSpan IconWait { get; init; } = TimeSpan.FromMilliseconds(150);
     /// <summary>Called on the window's thread as soon as the user could type.</summary>
     public Action<nint>? Ready { get; init; }
     internal PinColors? Colors { get; init; }
@@ -375,7 +377,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
             uint id;
             return who.File is { } asks && PictureFiles.OfProgram(asks) is { } program && PrivateExtractIconsW(program, 0, size, size, &found, &id, 1, 0) == 1 ? found : 0;
         });
-        try { return loading.Wait(150) ? loading.Result : 0; }
+        try { return loading.Wait(IconWait) ? loading.Result : 0; }
         catch (AggregateException) { return 0; }
     }
 
