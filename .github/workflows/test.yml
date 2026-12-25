@@ -36,15 +36,25 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet test src/Blimko.Tests
-      - run: ./build-linux.ps1 -Output out
+      - run: foreach ($v in '0.0.1', '0.0.2') { ./build-linux.ps1 -Output "out/$v" -Version $v -PackageId Blimko-lt }
         shell: pwsh
-      - run: ./tests/linux-test.ps1 -Programs out -Tests commands, repair, desktop
+      - name: Open the AppImage on this Ubuntu
+        run: |
+          app=/tmp/Blimko.AppImage
+          cp out/0.0.1/package/*.AppImage $app
+          chmod +x $app
+          $app --appimage-mount > /tmp/mounted 2>&1 &
+          sleep 3
+          cat /tmp/mounted
+          ls -l "$(head -n 1 /tmp/mounted)/usr/bin/BlimkoApp"
+          kill $!
+      - run: ./tests/linux-test.ps1 -Programs out/0.0.1 -Newer out/0.0.2
         shell: pwsh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: linux-test
-          path: out/results
+          path: out/0.0.1/results
 
   mac:
     runs-on: macos-15

@@ -22,11 +22,6 @@ jobs:
           persist-credentials: false
       - run: ./build-linux.ps1 -Output out -Version $env:GITHUB_REF_NAME.Substring(1) -PackageId Blimko
         shell: pwsh
-      - name: Update between two real packages
-        shell: pwsh
-        run: |
-          foreach ($v in '0.0.1', '0.0.2') { ./build-linux.ps1 -Output "test/$v" -Version $v -PackageId Blimko-lt }
-          ./tests/linux-test.ps1 -Programs test/0.0.1 -Newer test/0.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux

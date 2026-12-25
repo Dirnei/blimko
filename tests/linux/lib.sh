@@ -37,6 +37,7 @@ key() { # makes a key of software with this password, or without one
   t "gpg --list-secret-keys --with-colons --with-keygrip 2> /dev/null | sed -n 's/^grp:*\([0-9A-F]*\):/\1/p' > ~/.gnupg/sshcontrol; mkdir -p -m 700 ~/.ssh; SSH_AUTH_SOCK=$RUN/gnupg/S.gpg-agent.ssh ssh-add -L > ~/.ssh/authorized_keys"
 }
 
+chmod 666 /dev/fuse 2> /dev/null # as on a desktop, for the AppImage
 # systemd wants control groups of its own.
 mount -t cgroup2 none /sys/fs/cgroup 2> /dev/null
 mkdir -p $RUN /run/systemd/system /run/sshd /sys/fs/cgroup/user/init

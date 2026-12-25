@@ -25,6 +25,7 @@ ok 'publish a new version' t 'bash /tmp/publish.sh'
 
 t "setsid $app --instance lt > /tmp/app 2>&1 &"
 ok 'the first start installs the bridge' within 20 serves
+[ $failed = 0 ] || { echo 'The app says:'; ls -l /dev/fuse; head -n 40 /tmp/app; exit 1; }
 ok "it is $old" grep -qx "$old" $P/bin/version
 ok 'the app shows its window' within 10 t "xdotool search --onlyvisible --name '^Blimko\$' | grep ."
 ok 'it starts at sign-in' t "systemctl --user is-enabled blimko-lt.service && grep $app .config/autostart/blimko-lt.desktop"
