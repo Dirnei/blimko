@@ -29,6 +29,10 @@ Push-Location $PSScriptRoot
 try {
     Invoke-Checked { dotnet msbuild publish.proj -t:Restore -v:q -nologo "-p:Version=$Version" }
     Invoke-Checked { dotnet msbuild publish.proj -t:Publish -m -v:m -nologo "-p:Version=$Version" "-p:Into=$Output/bin/" }
+    # The name of the program decides what it does, see Blimko.Desktop.
+    Rename-Item "$Output\bin\Blimko.Cli.exe" blimko.exe
+    Rename-Item "$Output\bin\Blimko.Desktop.exe" blimko-bridge.exe
+    Copy-Item "$Output\bin\blimko-bridge.exe" "$Output\bin\blimko-pin.exe"
     Invoke-Checked { dotnet publish src\Blimko.App -c Release -r win-x64 --self-contained -o "$Output\app" "-p:Version=$Version" }
 
     if ($linux) { Receive-Job $linux -Wait -AutoRemoveJob }

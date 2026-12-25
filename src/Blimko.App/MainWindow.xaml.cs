@@ -1,9 +1,9 @@
 using System.IO;
-using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation;
 using System.Windows.Media;
-using Blimko.Core.Presentation;
+using System.Windows;
+using Blimko.Checks;
 using Microsoft.Win32;
 
 namespace Blimko.App;

@@ -1,6 +1,5 @@
 using System.Windows;
-using Blimko.Core;
-using Blimko.Core.Setup;
+using Blimko.Install;
 
 namespace Blimko.App;
 

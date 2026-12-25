@@ -1,10 +1,11 @@
 using System.IO.Pipes;
 using System.Text;
-using Blimko.Core;
-using Blimko.Core.Agent;
-using Blimko.Core.Control;
-using Blimko.Core.Presentation;
-using Blimko.Core.Setup;
+using Blimko.Checks;
+using Blimko.Install;
+using Blimko.Link;
+using Blimko.Ssh;
+using Blimko.Wsl;
+using Blimko;
 
 const string Usage = """
     Blimko connects your YubiKey to SSH on Windows and WSL.
@@ -17,6 +18,9 @@ const string Usage = """
       blimko status      Show whether SSH can use your YubiKey
       blimko doctor      Look for problems and say how to fix them
     """;
+
+// The helper inside a WSL system is this program under another name.
+if (Path.GetFileName(Environment.ProcessPath) == "blimko-wsl") return WslHelper.Run(args);
 
 try
 {

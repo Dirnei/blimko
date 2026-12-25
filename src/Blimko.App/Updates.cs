@@ -1,12 +1,11 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
-using Blimko.Core;
-using Blimko.Core.Setup;
-using Blimko.Core.Updates;
-using Velopack;
+using Blimko.Install;
+using Blimko.Updates;
 using Velopack.Logging;
 using Velopack.Sources;
+using Velopack;
 
 namespace Blimko.App;
 

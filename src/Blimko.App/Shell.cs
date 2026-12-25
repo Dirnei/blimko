@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using System.IO;
-using System.Windows;
 using System.Windows.Threading;
-using Blimko.Core;
-using Blimko.Core.Control;
-using Blimko.Core.Presentation;
-using Blimko.Core.Setup;
+using System.Windows;
+using Blimko.Checks;
+using Blimko.Install;
+using Blimko.Link;
+using Blimko.Pin;
+using Blimko.Ssh;
+using Blimko.Updates;
+using Blimko.Wsl;
 
 namespace Blimko.App;
 

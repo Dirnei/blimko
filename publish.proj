@@ -1,7 +1,7 @@
 <!-- Compiles the native Windows programs side by side. Used by build.ps1. -->
 <Project>
   <ItemGroup>
-    <Program Include="src\Blimko.Bridge\Blimko.Bridge.csproj;src\Blimko.Cli\Blimko.Cli.csproj;src\Blimko.Pin\Blimko.Pin.csproj" />
+    <Program Include="src\Blimko.Cli\Blimko.Cli.csproj;src\Blimko.Desktop\Blimko.Desktop.csproj" />
   </ItemGroup>
   <PropertyGroup>
     <Shared>Configuration=Release;RuntimeIdentifier=win-x64;Version=$(Version);SelfContained=true</Shared>

@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
-using Blimko.Core.Presentation;
+using Blimko.Checks;
+using Blimko.Ssh;
 
 namespace Blimko.App;
 

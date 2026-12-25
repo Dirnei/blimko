@@ -3,11 +3,11 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Data;
 using System.Windows.Input;
-using Blimko.Core;
-using Blimko.Core.Activity;
-using Blimko.Core.Control;
-using Blimko.Core.Presentation;
-using Blimko.Core.Setup;
+using Blimko.Activity;
+using Blimko.Checks;
+using Blimko.Link;
+using Blimko.Pin;
+using Blimko.Ssh;
 
 namespace Blimko.App;
 

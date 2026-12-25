@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- Many tests block a thread. With few processors, as on GitHub, others would wait too long for a free one. -->
+    <ThreadPoolMinThreads>32</ThreadPoolMinThreads>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Samples\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Blimko.App\Icons\pin-face.ico;..\Blimko.App\Icons\tray-touch.ico" Link="Icons\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Blimko\Blimko.csproj" />
+    <!-- Only built, because the update tests start it. -->
+    <ProjectReference Include="..\Blimko.Desktop\Blimko.Desktop.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

@@ -1,15 +1,11 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Blimko/Blimko.csproj" />
     <Project Path="src/Blimko.App/Blimko.App.csproj" />
-    <Project Path="src/Blimko.Bridge/Blimko.Bridge.csproj" />
+    <Project Path="src/Blimko.App.Tests/Blimko.App.Tests.csproj" />
     <Project Path="src/Blimko.Cli/Blimko.Cli.csproj" />
-    <Project Path="src/Blimko.Core/Blimko.Core.csproj" />
-    <Project Path="src/Blimko.Pin/Blimko.Pin.csproj" />
-    <Project Path="src/Blimko.Wsl/Blimko.Wsl.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Blimko.App.Tests/Blimko.App.Tests.csproj" />
-    <Project Path="tests/Blimko.Core.Tests/Blimko.Core.Tests.csproj" />
+    <Project Path="src/Blimko.Desktop/Blimko.Desktop.csproj" />
+    <Project Path="src/Blimko.Tests/Blimko.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/MakeIcons/MakeIcons.csproj" />

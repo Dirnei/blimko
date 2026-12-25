@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.IO;
-using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Blimko.Core.Presentation;
-using Blimko.Core.Windows;
+using System.Windows.Media;
+using System.Windows;
+using Blimko.Activity;
+using Blimko.Checks;
 
 namespace Blimko.App;
 

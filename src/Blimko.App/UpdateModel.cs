@@ -1,5 +1,4 @@
-using Blimko.Core;
-using Blimko.Core.Updates;
+using Blimko.Updates;
 
 namespace Blimko.App;
 

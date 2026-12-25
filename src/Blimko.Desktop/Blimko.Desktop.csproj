@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <ApplicationIcon>..\Blimko.App\Icons\blimko.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Blimko\Blimko.csproj" />
+    <EmbeddedResource Include="..\Blimko.App\Icons\pin-face.ico;..\Blimko.App\Icons\tray-touch.ico" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
