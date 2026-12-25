@@ -21,12 +21,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  wsl-helper:
+    name: WSL helper
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: ./build-linux.ps1 -Output out -Version $env:VERSION.Substring(1) -HelperOnly
+        shell: pwsh
+      - name: Upload helper
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wsl-helper
+          path: out/blimko-wsl
+          if-no-files-found: error
+
   windows:
-    name: "Windows: unit tests"
+    name: Windows
+    needs: wsl-helper # it is part of the package
     runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Download WSL helper
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wsl-helper
+          path: helper
+      - name: Unit tests
+        run: dotnet test Blimko.slnx
+      - name: Test release.ps1
+        run: ./tests/release-test.ps1
+        shell: powershell
+      - name: Build
+        run: ./build.ps1 -Version $env:VERSION.Substring(1) -LinuxHelper helper/blimko-wsl -Package
+        shell: powershell
+      - name: Integration tests
+        run: ./tests/update-test.ps1 -Built publish -LinuxHelper helper/blimko-wsl
+        shell: powershell
+      - name: Upload package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-package
+          path: |
+            publish/package/*-Setup.exe
+            publish/package/*-full.nupkg
+          if-no-files-found: error
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Get the source
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -35,42 +93,9 @@ jobs:
         with:
           global-json-file: global.json
       - name: Build
-        run: dotnet build Blimko.slnx
-      - name: Unit tests
-        run: dotnet test Blimko.slnx --no-build
-      - name: Test release.ps1 against a pretend GitHub
-        run: ./tests/release-test.ps1
-        shell: powershell
-
-  linux-unit:
-    name: "Linux: unit tests"
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Get the source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Unit tests
-        run: dotnet test src/Blimko.Tests
-
-  linux:
-    name: "Linux: build, test and keep the package"
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Get the source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build the programs once and pack them for release and tests
         run: ./build-linux.ps1 -Output out -Version $env:VERSION.Substring(1) -Package
         shell: pwsh
-      - name: Open the AppImage on this Ubuntu
+      - name: Open AppImage
         run: |
           app=/tmp/Blimko.AppImage
           cp out/package/Blimko.AppImage $app
@@ -80,31 +105,33 @@ jobs:
           cat /tmp/mounted
           ls -l "$(head -n 1 /tmp/mounted)/usr/bin/BlimkoApp"
           kill $!
-      - name: Test commands, repair, desktop and update
+      - name: Integration tests
         run: ./tests/linux-test.ps1 -Programs out
         shell: pwsh
-      - name: Keep logs and pictures
+      - name: Unit tests
+        run: dotnet test src/Blimko.Tests
+        if: always()
+      - name: Upload test logs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: linux-test
           path: out/results
-      - name: Keep the package
+      - name: Upload package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-package
           path: |
-            out/bin/blimko
             out/package/Blimko.AppImage
             out/package/*-full.nupkg
           if-no-files-found: error
 
   mac:
-    name: "macOS: build, test and keep the package"
+    name: macOS
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - name: Get the source
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -112,22 +139,22 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Build the programs once and pack them for release and tests
+      - name: Build
         run: sh build-unix.sh "$PWD/out" "${VERSION#v}" packages
       - name: Install GnuPG
         run: brew list gnupg > /dev/null 2>&1 || brew install --quiet gnupg
-      - name: Test commands, first start, update and uninstall
+      - name: Integration tests
         run: sh tests/mac-test.sh out
       - name: Unit tests
         run: dotnet test src/Blimko.Tests
         if: always()
-      - name: Keep the picture
+      - name: Upload screenshot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: mac-test
           path: out/screen.png
-      - name: Keep the package
+      - name: Upload package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-package

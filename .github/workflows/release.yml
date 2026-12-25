@@ -15,85 +15,39 @@ jobs:
     with:
       version: ${{ github.ref_name }}
 
-  package:
-    name: "Windows: build and test the setup, then collect all files"
-    needs: test # so nothing is released unless every test passed
+  draft:
+    name: Draft release
+    needs: test # nothing is released unless every test passed
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write # to create the draft
       id-token: write # both for the proof of where the files were built
       attestations: write
     steps:
-      - name: Get the source
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Get the Linux package
+      - name: Download packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-package
-          path: linux
-      - name: Get the macOS package
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: mac-package
-          path: mac
-      - name: Build the setup and the update package
+          pattern: '*-package'
+          merge-multiple: true
+          path: package
+      - name: Write checksums
         shell: powershell
-        run: ./build.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -LinuxHelper linux/bin/blimko -Package
-      - name: Install, update and uninstall real packages
-        shell: powershell
-        run: ./tests/update-test.ps1 -Built publish -LinuxHelper linux/bin/blimko
-      - name: Collect the files of all systems and write the checksums
-        shell: powershell
-        run: |
-          Copy-Item linux/package/*, mac/* publish/package
-          ./checksums.ps1 -Package publish/package -Version $env:GITHUB_REF_NAME.Substring(1) -Output release
-      - name: Prove where the files were built
+        run: ./checksums.ps1 -Package package -Version $env:GITHUB_REF_NAME.Substring(1) -Output release
+      - name: Attest build origin
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         id: proof
         with:
           subject-path: release/*
-      - name: Keep the proof
+      - name: Copy attestation
         shell: powershell
         run: New-Item proof -ItemType Directory | Out-Null; Copy-Item '${{ steps.proof.outputs.bundle-path }}' proof/proof.json
-      - name: Hand over the proof
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: proof
-          path: proof/proof.json
-          if-no-files-found: error
-      - name: Hand over the release files
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: release/*
-          if-no-files-found: error
-
-  draft:
-    name: Create the draft on GitHub
-    needs: package
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write # to create the draft
-    steps:
-      - name: Get the proof
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: proof
-          path: proof
-      - name: Get the release files
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release
-          path: release
-      - name: Create the draft
+      - name: Create draft
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
