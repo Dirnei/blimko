@@ -202,7 +202,9 @@ public class BridgeTests
         var rules = c.GetAccessControl().GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier));
         var rule = Assert.Single(rules.Cast<System.IO.Pipes.PipeAccessRule>());
         Assert.Equal(me.Owner, rule.IdentityReference);
-        Assert.Equal(me.User, me.Owner); // not elevated, so the owner is the user and not a group
+        // Windows makes the administrators the owner of what an elevated program creates, as on GitHub's test computers.
+        if (!new System.Security.Principal.WindowsPrincipal(me).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
+            Assert.Equal(me.User, me.Owner);
     }
 
     [Fact]
