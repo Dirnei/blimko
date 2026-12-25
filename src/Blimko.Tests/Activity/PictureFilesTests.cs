@@ -7,7 +7,7 @@ public sealed class PictureFilesTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     /// <summary>git.exe has no icon, but its installer brings one.</summary>
-    [Theory]
+    [WindowsTheory]
     [InlineData(@"cmd\git.exe")]
     [InlineData(@"mingw64\bin\git.exe")]
     [InlineData(@"mingw64\libexec\git-core\git.exe")]

@@ -56,7 +56,7 @@ public unsafe partial class PinWindowTests
     private static void Type(PinWindow w, string text) { foreach (var c in text) PinNative.PostMessageW(w.FieldWindow, Char, c, 0); }
     private static void Key(nint control, uint key) => PinNative.PostMessageW(control, KeyDown, (nint)key, 0);
 
-    [Fact]
+    [WindowsFact]
     public void Window_stays_above_all_others()
     {
         var style = 0;
@@ -64,7 +64,7 @@ public unsafe partial class PinWindowTests
         Assert.Equal(8, style & 8); // Windows often refuses the focus to a program in the background, but not this
     }
 
-    [Fact]
+    [WindowsFact]
     public void Typing_and_Enter_give_the_pin_and_leave_nothing()
     {
         var (a, w) = Show(Card, (_, w) =>
@@ -80,13 +80,13 @@ public unsafe partial class PinWindowTests
         Assert.True(a.Pin.IsCleared);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Escape_cancels_and_leaves_nothing() => Cancelled((h, w) => Key(w.FieldWindow, Escape));
 
-    [Fact]
+    [WindowsFact]
     public void Closing_cancels_and_leaves_nothing() => Cancelled((h, _) => PinNative.PostMessageW(h, 0x112 /* the X in the title bar */, 0xF060, 0));
 
-    [Fact]
+    [WindowsFact]
     public void Cancel_button_cancels_with_Enter_too() => Cancelled((h, _) => Key(GetDlgItem(h, 2), Enter));
 
     private static void Cancelled(Action<nint, PinWindow> how, Prompt? p = null, PromptResult expected = PromptResult.Cancelled)
@@ -96,10 +96,10 @@ public unsafe partial class PinWindowTests
         Assert.True(w.IsCleared);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Timeout_ends_it() => Cancelled((_, _) => { }, Card with { Timeout = TimeSpan.FromMilliseconds(200) }, PromptResult.TimedOut);
 
-    [Fact]
+    [WindowsFact]
     public void Window_closes_when_gpg_agent_is_gone()
     {
         using var gone = new CancellationTokenSource();
@@ -109,7 +109,7 @@ public unsafe partial class PinWindowTests
         Assert.Equal(PromptResult.Cancelled, Show(Card, (_, _) => { }, stop: new(true)).Answer.Result);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Failure_in_the_window_is_reported_and_leaves_nothing()
     {
         PinWindow? used = null;
@@ -123,11 +123,11 @@ public unsafe partial class PinWindowTests
         Assert.True(used!.IsCleared);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Broken_picture_fails_instead_of_hanging() =>
         Assert.ThrowsAny<Exception>(() => new PinWindow([], []) { Hidden = true }.Show(Card, Text(Card), default));
 
-    [Fact]
+    [WindowsFact]
     public void Empty_pin_is_not_sent_but_an_empty_password_is()
     {
         var tries = 0;
@@ -145,7 +145,7 @@ public unsafe partial class PinWindowTests
         Assert.Equal((PromptResult.Ok, 0), (a.Result, a.Pin!.Bytes.Length));
     }
 
-    [Fact]
+    [WindowsFact]
     public void Question_has_three_answers()
     {
         var p = new Prompt { Kind = PromptKind.Confirm, Description = "Really?", Ok = "_Yes", NotOk = "_No", Cancel = "Stop it" };
@@ -154,7 +154,7 @@ public unsafe partial class PinWindowTests
         Assert.Equal(PromptResult.Ok, Show(new() { Kind = PromptKind.Message, Description = "Done" }, (h, _) => { Assert.Equal(0, GetDlgItem(h, 2)); Key(GetDlgItem(h, 1), Enter); }).Answer.Result);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Tab_goes_from_the_field_to_the_buttons()
     {
         var order = new List<nint>();
@@ -173,7 +173,7 @@ public unsafe partial class PinWindowTests
         Assert.Equal(expected, order);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Screen_reader_finds_names_and_roles()
     {
         var seen = new List<(object? Name, object? Role)>();
@@ -199,7 +199,7 @@ public unsafe partial class PinWindowTests
     };
 
     /// <summary>With BLIMKO_PIN_PICTURES set to a folder, the pictures are kept there.</summary>
-    [Theory]
+    [WindowsTheory]
     [MemberData(nameof(Looks))]
     public void Both_themes_are_drawn(string name, bool dark, int dpi)
     {
@@ -228,7 +228,7 @@ public unsafe partial class PinWindowTests
 
     private static readonly string Explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
-    [Theory]
+    [WindowsTheory]
     [InlineData(96)]
     [InlineData(192)]
     public void Icon_of_the_program_is_on_the_corner_of_the_picture(int dpi)
@@ -246,7 +246,7 @@ public unsafe partial class PinWindowTests
             Picture(Card, PromptText.From(Card, [new(1, false, "Git", null, "git", "github.com") { ProgramFile = file }], false), dark: false, dpi, fill: true);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Program_without_an_icon_gets_a_symbol()
     {
         var text = PromptText.From(Card, [new(1, false, "ssh", null, "git", "github.com")], false);

@@ -47,7 +47,7 @@ public class StatusViewTests
     public void Rows_name_every_part_and_the_wsl_systems()
     {
         var rows = View(new() { Agent = AgentState.NotRunning }, "Debian").Rows;
-        Assert.Equal(["YubiKey", "GPG agent", "Windows SSH", "Debian"], rows.Select(r => r.Name));
+        Assert.Equal(["YubiKey", "GPG agent", Here.Name + " SSH", "Debian"], rows.Select(r => r.Name));
         Assert.Equal([true, true, false, false], rows.Select(r => r.Bad));
         Assert.Equal([false, false, false, true], rows.Select(r => r.Wsl));
         Assert.Equal("Debian (WSL)", rows[3].FullName);
@@ -60,7 +60,7 @@ public class StatusViewTests
     public void Entry_says_first_what_happened_and_then_who_did_it()
     {
         Assert.Equal("Signed in to github.com", Line(Login).Title);
-        Assert.Equal("Git, started by VS Code · Windows", Line(Login).Detail); // the user git is the same for every Git server
+        Assert.Equal("Git, started by VS Code · " + Here.Name, Line(Login).Detail); // the user git is the same for every Git server
         Assert.Equal("ssh · Debian (WSL) · as user deploy", Line(Login with { Program = "ssh", StartedBy = null, System = "Debian", User = "deploy" }).Detail);
         Assert.Equal("Signed a file", Line(Login with { Kind = EntryKind.FileSignature }).Title);
         Assert.Equal("gpg-agent was restarted", Line(new(EntryKind.Repair, DateTimeOffset.UnixEpoch) { Detail = "gpg-agent was restarted" }).Detail);
@@ -98,11 +98,18 @@ public class StatusViewTests
     }
 
     [Fact]
+    public void Restart_is_in_the_window_where_the_tray_may_be_missing()
+    {
+        StatusView[] views = [StatusView.From(Ready, []), StatusView.From(Ready, [], otherAgent: true), StatusView.From(Ready, [], otherAgent: true, keepOtherAgent: true), StatusView.From(Ready, [], update: new(9, 9, 9))];
+        Assert.All(views, v => Assert.Equal(!OperatingSystem.IsWindows(), v.Buttons.Any(b => b is { Label: "Restart GPG agent", Action: UserAction.Repair })));
+    }
+
+    [Fact]
     public void Ssh_that_uses_another_agent_is_not_all_good()
     {
         var v = StatusView.From(Ready, ["Debian"], otherAgent: true);
         Assert.NotEqual("All good!", v.Title);
-        Assert.Equal(("Not connected", true), v.Rows.Where(r => r.Name == "Windows SSH").Select(r => (r.Value, r.Bad)).Single());
+        Assert.Equal(("Not connected", true), v.Rows.Where(r => r.Name == Here.Name + " SSH").Select(r => (r.Value, r.Bad)).Single());
         Assert.False(v.SshWorks);
         Assert.Equal("Switched on", v.Rows[^1].Value); // the helper itself is only checked by doctor
     }

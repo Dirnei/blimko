@@ -256,8 +256,10 @@ public class PinSessionTests
         // Reads lines and answers them, without a window.
         const string script = "[Console]::Out.Write(\"OK hello`n\"); while ($null -ne ($l = [Console]::In.ReadLine())) { if ($l -eq 'GETPIN') { [Console]::Out.Write(\"D real`n\") }; [Console]::Out.Write(\"OK`n\") }; Start-Sleep 60";
         var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        string[] arguments = ["-NoProfile", "-NonInteractive", "-Command", script];
+        if (!OperatingSystem.IsWindows()) (shell, arguments) = ("/bin/sh", ["-c", "echo OK hello; while read -r l; do [ \"$l\" = GETPIN ] && echo D real; echo OK; done; sleep 60"]);
         OriginalPin? program = null;
-        var said = Talk(new(FakePrompt.Fails()), () => program = OriginalPin.Start(shell, _log.Add, "-NoProfile", "-NonInteractive", "-Command", script), "SETDESC x", "GETPIN");
+        var said = Talk(new(FakePrompt.Fails()), () => program = OriginalPin.Start(shell, _log.Add, arguments), "SETDESC x", "GETPIN");
         Assert.Equal(["OK", "D real", "OK"], said);
         Assert.True(SpinWait.SpinUntil(() => !Alive(program!.ProcessId), 5000));
         static bool Alive(int id) { try { using var p = System.Diagnostics.Process.GetProcessById(id); return !p.HasExited; } catch (ArgumentException) { return false; } }

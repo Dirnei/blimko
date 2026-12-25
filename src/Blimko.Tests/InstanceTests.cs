@@ -12,7 +12,7 @@ public class InstanceTests
             Assert.NotEqual(p.GetValue(real), p.GetValue(test));
     }
 
-    [Fact]
+    [WindowsFact]
     public void Pipes_have_the_name_of_the_windows_user()
     {
         using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
@@ -24,7 +24,7 @@ public class InstanceTests
     public void Instance_argument_is_removed_from_the_arguments()
     {
         string[] args = ["status", "--instance", "t1", "--x"];
-        Assert.StartsWith("blimko-ssh-t1-S-1-", Instance.FromArgs(ref args).AgentPipe);
+        Assert.Equal(Instance.Named("t1").AgentPipe, Instance.FromArgs(ref args).AgentPipe);
         Assert.Equal(["status", "--x"], args);
     }
 }

@@ -18,8 +18,9 @@ public sealed class ProgramUpdate(Instance instance, string source, Action<strin
     public TimeSpan Patience { get; init; } = TimeSpan.FromMinutes(2);
     public TimeSpan AnswerWithin { get; init; } = TimeSpan.FromSeconds(30);
 
-    private string NewVersion => VersionOf(Path.Combine(source, Path.GetFileName(instance.BridgeExe)));
-    public bool IsNeeded => Directory.Exists(source) && (!File.Exists(instance.BridgeExe) || VersionOf(instance.BridgeExe) != NewVersion);
+    private string NewVersion => VersionIn(source);
+    public bool IsNeeded => Directory.Exists(source) && (!File.Exists(instance.BridgeExe) || VersionIn(instance.BinFolder) != NewVersion);
+    private readonly IRegistration _registration = Registration.Of(instance);
 
     /// <param name="again">Also when this version did not start before.</param>
     public async Task<ProgramUpdateResult> RunAsync(bool again = false)
@@ -44,7 +45,7 @@ public sealed class ProgramUpdate(Instance instance, string source, Action<strin
             }
 
             var watch = Stopwatch.StartNew();
-            BridgeTask.Remove(instance); // it would start the old bridge again while the files are replaced
+            _registration.ReleaseBridge(); // it would start the old bridge again while the files are replaced
             await Starter.StopAsync(instance, app: false).ConfigureAwait(false);
             FileSwap swap;
             try { swap = FileSwap.MoveAll(staging, instance.BinFolder); }
@@ -58,7 +59,7 @@ public sealed class ProgramUpdate(Instance instance, string source, Action<strin
             if (!await StartsAsync(settings).ConfigureAwait(false))
             {
                 log($"the bridge {version} does not answer, so the previous one is started again");
-                BridgeTask.Remove(instance);
+                _registration.ReleaseBridge();
                 await Starter.StopAsync(instance, app: false).ConfigureAwait(false);
                 swap.Undo();
                 Start(settings);
@@ -93,7 +94,7 @@ public sealed class ProgramUpdate(Instance instance, string source, Action<strin
 
     private void Start(Settings settings)
     {
-        if (settings.StartWithWindows) BridgeTask.Register(instance);
+        _registration.SetAutostart(settings.StartWithWindows);
         Starter.StartBridge(instance);
     }
 
@@ -110,5 +111,11 @@ public sealed class ProgramUpdate(Instance instance, string source, Action<strin
         return ProgramUpdateResult.Undone;
     }
 
-    private static string VersionOf(string file) => FileVersionInfo.GetVersionInfo(file).ProductVersion ?? "";
+    /// <summary>Only programs of Windows say their version, so the build writes it into a file for the others.</summary>
+    private static string VersionIn(string folder)
+    {
+        if (OperatingSystem.IsWindows()) return FileVersionInfo.GetVersionInfo(Path.Combine(folder, "blimko-bridge.exe")).ProductVersion ?? "";
+        try { return File.ReadAllText(Path.Combine(folder, "version")).Trim(); }
+        catch (IOException) { return ""; }
+    }
 }

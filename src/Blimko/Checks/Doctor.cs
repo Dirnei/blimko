@@ -31,7 +31,8 @@ public sealed record DoctorFacts
     public string? TerminalAuthSock { get; init; }
     public Version? GnuPg { get; init; }
     public string AgentConf { get; init; } = "";
-    public bool PuttySupport { get; init; }
+    /// <summary>gpg-agent can be reached by Blimko. In Windows that needs its support for PuTTY.</summary>
+    public bool SshSupport { get; init; }
     public bool UsePinWindow { get; init; }
     /// <summary>The PIN program in gpg-agent.conf, or null when there is none.</summary>
     public string? PinProgram { get; init; }
@@ -54,9 +55,10 @@ public static partial class Doctor
     public static IEnumerable<Check> Judge(DoctorFacts f)
     {
         yield return !f.Installed ? new("Installation", Verdict.Problem, "Blimko is not installed completely.", "Run: blimko install")
-            : f.StartWithWindows && !f.TaskExists ? new("Installation", Verdict.Problem, "The scheduled task that keeps Blimko running is missing.", "Run: blimko install")
-            : !f.StartWithWindows ? new("Installation", Verdict.Note, "Blimko does not start with Windows and is not restarted after a crash.", "Switch on \"Start with Windows\" in Blimko's settings if you want that.")
-            : new("Installation", Verdict.Good, "Installed, and it starts with Windows.");
+            : OperatingSystem.IsWindows() && f.StartWithWindows && !f.TaskExists ? new("Installation", Verdict.Problem, "The scheduled task that keeps Blimko running is missing.", "Run: blimko install")
+            : f.StartWithWindows ? new("Installation", Verdict.Good, OperatingSystem.IsWindows() ? "Installed, and it starts with Windows." : "Installed, and it starts when you sign in.")
+            : OperatingSystem.IsWindows() ? new("Installation", Verdict.Note, "Blimko does not start with Windows and is not restarted after a crash.", "Switch on \"Start with Windows\" in Blimko's settings if you want that.")
+            : new("Installation", Verdict.Note, "Blimko does not start when you sign in.", "Switch on \"Start at sign-in\" in Blimko's settings if you want that.");
 
         yield return f.Bridge is null
             ? new("Bridge", Verdict.Problem, "The bridge is not running, so SSH cannot reach your key.", "Run: blimko start")
@@ -67,16 +69,20 @@ public static partial class Doctor
                 f.SavedAuthSock is null ? "It is not set, so SSH does not know Blimko." : $"It is set to {f.SavedAuthSock}, so SSH uses another agent.",
                 "Run: blimko install --replace-ssh-auth-sock", Private: f.SavedAuthSock is not null);
         else if (f.TerminalAuthSock != f.PipePath)
-            yield return new("SSH_AUTH_SOCK", Verdict.Problem, "This terminal still has an old value.", "Open a new terminal. If that does not help, sign out of Windows and in again.");
+            yield return new("SSH_AUTH_SOCK", Verdict.Problem, "This terminal still has an old value.", $"Open a new terminal. If that does not help, sign out of {Here.Name} and in again.");
         else
             yield return new("SSH_AUTH_SOCK", Verdict.Good, "SSH uses Blimko.");
 
-        yield return f.GnuPg is null ? new("GnuPG", Verdict.Problem, "GnuPG was not found.", "Install Gpg4win from https://www.gpg4win.org")
-            : f.GnuPg < new Version(2, 2) ? new("GnuPG", Verdict.Problem, $"Version {f.GnuPg} is too old.", "Install a current Gpg4win from https://www.gpg4win.org")
+        yield return f.GnuPg is null ? new("GnuPG", Verdict.Problem, "GnuPG was not found.", GetGnuPg("Install"))
+            : f.GnuPg < new Version(2, 2) ? new("GnuPG", Verdict.Problem, $"Version {f.GnuPg} is too old.", GetGnuPg("Update"))
             : new("GnuPG", Verdict.Good, $"Version {f.GnuPg}.");
 
         if (f.GnuPg is not null)
-            yield return f.PuttySupport ? new("gpg-agent setting", Verdict.Good, "Support for PuTTY is on. Blimko uses it to reach gpg-agent.")
+            yield return !OperatingSystem.IsWindows()
+                ? f.SshSupport ? new("gpg-agent setting", Verdict.Good, "Support for SSH is on.")
+                    : new("gpg-agent setting", Verdict.Problem, "gpg-agent's support for SSH is off. Blimko needs it.",
+                        $"Add the line \"enable-ssh-support\" to {f.AgentConf} and choose \"Restart GPG agent\" in Blimko.", Private: true)
+                : f.SshSupport ? new("gpg-agent setting", Verdict.Good, "Support for PuTTY is on. Blimko uses it to reach gpg-agent.")
                 : new("gpg-agent setting", Verdict.Problem, "gpg-agent's support for PuTTY is off. Blimko needs it.",
                     $"Add the line \"enable-putty-support\" to {f.AgentConf} and choose \"Restart GPG agent\" in Blimko.", Private: true);
 
@@ -116,6 +122,10 @@ public static partial class Doctor
     /// <summary>What the user has to install or set before SSH can work. The status page shows everything else.</summary>
     public static Check[] OpenSteps(DoctorFacts f) => [.. Judge(f).Where(c => c.Verdict == Verdict.Problem && c.Name is ("GnuPG" or "gpg-agent setting" or "Git"))];
 
+    private static string GetGnuPg(string what) =>
+        OperatingSystem.IsWindows() ? $"{(what == "Install" ? "Install" : "Install a current")} Gpg4win from https://www.gpg4win.org"
+        : OperatingSystem.IsMacOS() ? $"{what} GnuPG, for example with: brew install gnupg" : $"{what} the package gnupg of your Linux system.";
+
     private static Check Git(DoctorFacts f)
     {
         var ssh = f.GitSsh;
@@ -143,7 +153,7 @@ public static partial class Doctor
     public static string Diagnosis(IEnumerable<Check> checks, BridgeState? bridge)
     {
         var s = new StringBuilder();
-        s.AppendLine($"Blimko {Log.Version}, Windows {Environment.OSVersion.Version}");
+        s.AppendLine($"Blimko {Log.Version}, {Here.Name} {Environment.OSVersion.Version}");
         s.AppendLine(bridge is null ? "Bridge: not running"
             : $"Bridge: {bridge.Version}, agent {bridge.Agent}, YubiKey {(bridge.KeyPresent ? "plugged in" : "missing")}, problem: {bridge.Problem ?? "none"}");
         foreach (var c in checks)
@@ -157,7 +167,7 @@ public static partial class DoctorProbe
 {
     public static async Task<DoctorFacts> CollectAsync(Instance instance, IWslHost wsl)
     {
-        var registry = new UserRegistry(instance);
+        var registration = Registration.Of(instance);
         var settings = Settings.Load(instance);
         var bridge = ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(3));
         var bin = GnuPg.FindBin();
@@ -166,8 +176,8 @@ public static partial class DoctorProbe
         // These wait for other programs, so they run at the same time.
         var systems = settings.WslSystems.Select(s => Task.Run(() => (s, new WslSetup(instance, wsl).Check(s)))).ToArray();
         var git = Task.Run(GitFacts);
-        var home = Task.Run(() => Uri.UnescapeDataString(gnuPg.Run("gpgconf.exe", "--list-dirs", "homedir").Output.Trim()));
-        var version = Task.Run(() => ParseVersion(gnuPg.Run("gpgconf.exe", "--version").Output));
+        var home = Task.Run(() => gnuPg.Folder("homedir") ?? "");
+        var version = Task.Run(() => ParseVersion(gnuPg.Run("gpgconf", "--version").Output));
         // Without the YubiKey, asking for keys would make the bridge repair gpg-agent.
         var keys = await bridge.ConfigureAwait(false) is not { KeyPresent: true } ? null : await CountKeysAsync(instance).ConfigureAwait(false);
         var (gitInstalled, gitSsh, ownSsh) = await git.ConfigureAwait(false);
@@ -179,21 +189,21 @@ public static partial class DoctorProbe
             PipePath = instance.AgentPipePath,
             Installed = File.Exists(instance.BridgeExe) && File.Exists(instance.AppExe) && File.Exists(instance.CliExe),
             StartWithWindows = settings.StartWithWindows,
-            TaskExists = BridgeTask.Exists(instance),
+            TaskExists = registration.Watches,
             Bridge = await bridge.ConfigureAwait(false),
-            SavedAuthSock = registry.EffectiveAuthSock,
+            SavedAuthSock = registration.AuthSock,
             TerminalAuthSock = Environment.GetEnvironmentVariable(UserRegistry.AuthSock),
             GnuPg = bin is null ? null : await version.ConfigureAwait(false),
             AgentConf = conf,
-            PuttySupport = HasPuttySupport(conf),
+            SshSupport = OperatingSystem.IsWindows() ? HasPuttySupport(conf) : bin is not null && HasSshSocket(gnuPg),
             UsePinWindow = settings.UsePinWindow,
             PinProgram = pin,
             PinProblem = PinSetup.IsOurs(pin) ? PinSetup.SelfTest(pin!) : null,
             Keys = keys,
             GitInstalled = gitInstalled, GitSsh = gitSsh, GitHasOwnSsh = ownSsh,
             // gpg-connect-agent would start gpg-agent, and that is a change.
-            Touch = PageantWindow.AgentProcess is null ? Touch.Unknown
-                : ParseTouch(gnuPg.Run("gpg-connect-agent.exe", "--hex", "scd serialno", "scd apdu 00 CA 00 D8 00", "/bye").Output),
+            Touch = gnuPg.AgentProcess is null ? Touch.Unknown
+                : ParseTouch(gnuPg.Run("gpg-connect-agent", "--hex", "scd serialno", "scd apdu 00 CA 00 D8 00", "/bye").Output),
             Wsl = await Task.WhenAll(systems).ConfigureAwait(false),
         };
     }
@@ -207,6 +217,9 @@ public static partial class DoctorProbe
         {
             "00" => Touch.Off, "01" or "02" => Touch.On, "03" or "04" => Touch.Cached, _ => Touch.Unknown,
         };
+
+    /// <summary>The setting is not enough to look at, because systemd can offer the socket without it.</summary>
+    private static bool HasSshSocket(GnuPg gnuPg) => gnuPg.AgentProcess is null || File.Exists(gnuPg.Folder("agent-ssh-socket"));
 
     internal static bool HasPuttySupport(string conf)
     {
@@ -236,6 +249,7 @@ public static partial class DoctorProbe
 
     private static (bool Installed, string? Ssh, bool OwnSsh) GitFacts()
     {
+        if (!OperatingSystem.IsWindows()) return (false, null, false); // every Git there uses an ssh that can reach Blimko
         var path = Tool.Run("git", ["--exec-path"]);
         if (!path.Ok) return (false, null, false);
         // The same order in which Git looks.

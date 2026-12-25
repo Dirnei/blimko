@@ -112,13 +112,26 @@ public class WslTests
         var r = s.Wsl.SwitchOn(system);
         Assert.True(r.Ok, r.Message);
         Assert.Contains("~/.bashrc line 3: export SSH_AUTH_SOCK=", Assert.Single(r.Warnings));
-        s.Sh("head -c $(stat -c %s ~/b) ~/.bashrc | cmp - ~/b"); // everything above the block is the same
+        s.Sh("head -c $(stat -c %s ~/b) ~/.bashrc | cmp - ~/b"); // everything above the line is the same
         Assert.Contains("blimko", s.Shell("echo $SSH_AUTH_SOCK")); // and Blimko still wins
         s.Wsl.SwitchOn(system);
+        s.Sh("[ $(grep -c blimko ~/.bashrc) = 1 ] && [ $(grep -c blimko ~/.zshrc) = 1 ]");
 
         Assert.True(s.Wsl.SwitchOff(system).Ok);
         s.Sh("cmp ~/.bashrc ~/b && cmp ~/.zshrc ~/z && [ $(stat -c %a ~/.zshrc) = 640 ]");
         s.Sh($"[ ! -e {s.Folder} ]");
+    }
+
+    [WslFact, MemberData(nameof(Systems))]
+    public async Task Block_of_an_earlier_version_becomes_one_line(string system)
+    {
+        await using var s = new Setup(system);
+        s.Sh($"printf 'a\\n# >>> blimko >>>\\nif [ -x \"{s.Folder}/blimko-wsl\" ]; then\\n  export SSH_AUTH_SOCK=old\\nfi\\n# <<< blimko <<<\\nb\\n' > ~/.bashrc");
+        Assert.Empty(s.Wsl.SwitchOn(system).Warnings);
+        s.Sh("[ $(wc -l < ~/.bashrc) = 3 ] && [ $(sed -n 2p ~/.bashrc | grep -c env.sh) = 1 ]");
+        Assert.Contains("agent.sock", s.Shell("echo $SSH_AUTH_SOCK"));
+        Assert.True(s.Wsl.SwitchOff(system).Ok);
+        s.Sh("[ \"$(cat ~/.bashrc)\" = \"$(printf 'a\\nb')\" ]");
     }
 
     [WslFact, MemberData(nameof(Systems))]

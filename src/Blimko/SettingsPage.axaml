@@ -17,7 +17,7 @@
   </UserControl.Resources>
   <ScrollViewer>
     <StackPanel Margin="22,12">
-      <ItemsControl ItemsSource="{Binding WindowsSwitches}" ItemTemplate="{StaticResource Row}" />
+      <ItemsControl ItemsSource="{Binding OwnSwitches}" ItemTemplate="{StaticResource Row}" />
       <Border Classes="row">
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Look now" Command="{Binding Update.LookNow}" IsEnabled="{Binding Update.Idle}" Margin="14,0,4,0" AutomationProperties.Name="Look for updates now" />

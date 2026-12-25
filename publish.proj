@@ -1,13 +1,14 @@
-<!-- Compiles the native Windows programs side by side. Used by build.ps1. -->
+<!-- Compiles the native programs side by side. Used by build.ps1, build-linux.ps1 and build-mac.sh. -->
 <Project>
+  <PropertyGroup>
+    <Runtime Condition="'$(Runtime)' == ''">win-x64</Runtime>
+    <Shared>Configuration=Release;RuntimeIdentifier=$(Runtime);Version=$(Version);SelfContained=true</Shared>
+  </PropertyGroup>
   <ItemGroup>
     <Program Include="src\Blimko.Cli\Blimko.Cli.csproj" Folder="bin" />
-    <Program Include="src\Blimko.Cli\Blimko.Cli.csproj" Folder="bin" AdditionalProperties="Windowless=true" />
+    <Program Include="src\Blimko.Cli\Blimko.Cli.csproj" Folder="bin" AdditionalProperties="Windowless=true" Condition="'$(Runtime)' == 'win-x64'" />
     <Program Include="src\Blimko.Desktop\Blimko.Desktop.csproj" Folder="app" />
   </ItemGroup>
-  <PropertyGroup>
-    <Shared>Configuration=Release;RuntimeIdentifier=win-x64;Version=$(Version);SelfContained=true</Shared>
-  </PropertyGroup>
   <Target Name="Restore">
     <MSBuild Projects="src\Blimko.Cli\Blimko.Cli.csproj;src\Blimko.Desktop\Blimko.Desktop.csproj" Targets="Restore" Properties="$(Shared)" />
   </Target>

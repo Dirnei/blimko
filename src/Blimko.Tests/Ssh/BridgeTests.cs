@@ -169,7 +169,7 @@ public class BridgeTests
         {
             gate.SignalAndWait();
             // Like ssh: open once, without waiting for a free instance.
-            using var c = new FileStream(File.OpenHandle(b.Instance.AgentPipePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous), FileAccess.ReadWrite, 0);
+            using Stream c = !OperatingSystem.IsWindows() ? b.Connect() : new FileStream(File.OpenHandle(b.Instance.AgentPipePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous), FileAccess.ReadWrite, 0);
             return TestBridge.Ask(c, TestBridge.List).Result;
         }, TaskCreationOptions.LongRunning)));
         Assert.All(answers, a => Assert.Equal(TestBridge.OneKey, a));
@@ -182,7 +182,8 @@ public class BridgeTests
         await using var good = b.Connect();
         await using var bad = b.Connect();
         await bad.WriteAsync(new byte[] { 0xff, 0xff, 0xff, 0xff, 1 });
-        Assert.Equal(0, await bad.ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+        try { Assert.Equal(0, await bad.ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(5))); }
+        catch (IOException) when (!OperatingSystem.IsWindows()) { } // the rest of what was sent is still unread
         Assert.Equal(TestBridge.OneKey, await TestBridge.Ask(good, TestBridge.List));
     }
 
@@ -195,7 +196,7 @@ public class BridgeTests
         Assert.Equal(TestBridge.OneKey, await TestBridge.Ask(c, TestBridge.List));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Only_the_current_user_may_use_the_pipe()
     {
         await using var b = new TestBridge();
@@ -517,7 +518,7 @@ public sealed class FileTests : IDisposable
         var m = new RunMarker(Path.Combine(_dir, "m"));
         Assert.Null(m.Begin("s1"));
         Assert.Contains("killed", m.Begin("s1"));
-        Assert.Contains("Windows session", m.Begin("s2"));
+        Assert.Contains("ended together with the session", m.Begin("s2"));
         m.End();
         Assert.Null(m.Begin("s2"));
     }
@@ -526,9 +527,9 @@ public sealed class FileTests : IDisposable
     public void Path_is_the_last_place_to_look_for_gnupg()
     {
         string known = Path.Combine(_dir, "known"), git = Path.Combine(_dir, "git");
-        foreach (var d in new[] { known, git }) { Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, "gpgconf.exe"), ""); }
+        foreach (var d in new[] { known, git }) { Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, Here.Exe("gpgconf")), ""); }
         Assert.Equal(known, GnuPg.FindBin([Path.Combine(_dir, "none"), known], git));
-        Assert.Equal(git, GnuPg.FindBin([Path.Combine(_dir, "none")], "\"" + git + "\";x"));
+        Assert.Equal(git, GnuPg.FindBin([Path.Combine(_dir, "none")], "\"" + git + "\"" + Path.PathSeparator + "x"));
         Assert.Null(GnuPg.FindBin([], ""));
     }
 

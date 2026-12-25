@@ -30,7 +30,7 @@ public sealed class ProgramUpdateTests : IDisposable
     public void Dispose()
     {
         Starter.StopAsync(_instance, app: false).Wait();
-        new UserRegistry(_instance).RemoveAll();
+        Registration.Of(_instance).RemoveAll();
         foreach (var d in new[] { _instance.ProgramFolder, _instance.DataFolder, _source })
             for (var i = 0; Directory.Exists(d); i++)
             {
@@ -53,7 +53,7 @@ public sealed class ProgramUpdateTests : IDisposable
     private Task<BridgeState?> State() => ControlClient.GetStateAsync(_instance.ControlPipe, TimeSpan.FromSeconds(5));
     private string[] Left => [.. Directory.GetFiles(_instance.BinFolder, "*.old-*").Select(Path.GetFileName)!];
 
-    [Fact]
+    [WindowsFact]
     public async Task New_bridge_runs_and_a_running_relay_stays()
     {
         BrokenBridge(_instance.BinFolder);
@@ -79,7 +79,7 @@ public sealed class ProgramUpdateTests : IDisposable
         Assert.Empty(Left);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Bridge_that_does_not_start_is_undone_and_not_tried_again()
     {
         RealBridge(_instance.BinFolder);

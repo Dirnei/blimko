@@ -108,7 +108,7 @@ public sealed class PinSetupTests : IDisposable
         Assert.False(Settings.UsePinWindow);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Program_in_a_folder_with_special_letters_gets_its_short_name_or_a_clear_answer()
     {
         var special = Path.Combine(_folder, "J\u00fcrgen \u65e5");
@@ -134,6 +134,6 @@ public sealed class PinSetupTests : IDisposable
     public void Program_that_is_no_pin_program_fails_the_self_test()
     {
         Assert.StartsWith("It did not start", PinSetup.SelfTest(_original));
-        Assert.Equal("It could not open its window.", PinSetup.SelfTest(Path.Combine(Environment.SystemDirectory, "where.exe")));
+        Assert.Equal("It could not open its window.", PinSetup.SelfTest(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "where.exe") : "/bin/cat"));
     }
 }

@@ -25,12 +25,16 @@ public sealed record Origin(string? Program, string? StartedBy)
         ["webstorm64"] = "WebStorm", ["goland64"] = "GoLand", ["clion64"] = "CLion",
         ["GitKraken"] = "GitKraken", ["GitHubDesktop"] = "GitHub Desktop", ["Fork"] = "Fork", ["SourceTree"] = "Sourcetree",
         ["TortoiseGitProc"] = "TortoiseGit", ["WindowsTerminal"] = "Windows Terminal", ["mintty"] = "Git Bash",
+        // Linux and macOS
+        ["code"] = "VS Code", ["codium"] = "VSCodium", ["rider"] = "Rider", ["idea"] = "IntelliJ IDEA", ["pycharm"] = "PyCharm", ["webstorm"] = "WebStorm", ["goland"] = "GoLand", ["clion"] = "CLion",
+        ["Electron"] = "VS Code", ["Code Helper"] = "VS Code", ["Terminal"] = "Terminal", ["iTerm2"] = "iTerm2", ["ghostty"] = "Ghostty", ["kitty"] = "kitty",
+        ["gnome-terminal-"] = "GNOME Terminal", ["gnome-terminal-server"] = "GNOME Terminal", ["kgx"] = "GNOME Console", ["ptyxis"] = "Ptyxis", ["konsole"] = "Konsole", ["xfce4-terminal"] = "Xfce Terminal", ["xterm"] = "XTerm",
         ["claude"] = "Claude", ["wezterm-gui"] = "WezTerm", ["alacritty"] = "Alacritty",
     };
 
     private static readonly Dictionary<string, string> Shells = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["sh"] = "sh", ["bash"] = "bash", ["cmd"] = "Command Prompt", ["pwsh"] = "PowerShell", ["powershell"] = "PowerShell",
+        ["sh"] = "sh", ["dash"] = "sh", ["bash"] = "bash", ["zsh"] = "zsh", ["fish"] = "fish", ["cmd"] = "Command Prompt", ["pwsh"] = "PowerShell", ["powershell"] = "PowerShell",
     };
 
     /// <summary>Follows the client's parents, such as ssh, sh, git, Code.</summary>

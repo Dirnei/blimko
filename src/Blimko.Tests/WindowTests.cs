@@ -60,7 +60,13 @@ public sealed partial class WindowTests : IDisposable
     private readonly Instance _instance = Instance.Named("app-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly FakeBackend _backend = new();
     private readonly FakeUpdates _updates = new();
-    public void Dispose() { if (Directory.Exists(_instance.DataFolder)) Directory.Delete(_instance.DataFolder, true); }
+    public void Dispose()
+    {
+        // A page may still save its settings in the background.
+        for (var tries = 1; Directory.Exists(_instance.DataFolder); tries++)
+            try { Directory.Delete(_instance.DataFolder, true); }
+            catch (IOException) when (tries < 20) { Thread.Sleep(50); }
+    }
 
     private MainModel Model() => new(_instance, _backend, _updates);
 
@@ -81,6 +87,7 @@ public sealed partial class WindowTests : IDisposable
     [InlineData("bridge-gone", "Blimko is asleep", "Wake it up")]
     public void Status_page_shows_the_situation(string situation, string title, string? button) => Screen.Run(() =>
     {
+        if (situation == "ready" && !OperatingSystem.IsWindows()) button = "Restart GPG agent";
         foreach (var (name, theme) in new[] { ("light", Palette.Light), ("dark", Palette.Dark) })
         {
             var model = Model();
@@ -88,7 +95,7 @@ public sealed partial class WindowTests : IDisposable
             var w = Screen.Open(model, theme);
             Assert.Contains(Screen.All<TextBlock>(w), t => t.Text == title);
             Assert.Equal(button, Screen.All<Button>(w).Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string).FirstOrDefault(c => c is not null));
-            Assert.Equal(3, Screen.All<TextBlock>(w).Count(t => t.Text is "YubiKey" or "GPG agent" or "Windows SSH"));
+            Assert.Equal(3, Screen.All<TextBlock>(w).Count(t => t.Text is "YubiKey" or "GPG agent" || t.Text == Here.Name + " SSH"));
             Screen.Picture(w, $"{situation}-{name}");
             w.Close();
         }
@@ -164,7 +171,7 @@ public sealed partial class WindowTests : IDisposable
         Assert.False(model.Settings.Current.Notifications);
         Assert.True(saved.UsePinWindow);
         Assert.Equal(["Debian", "Ubuntu-22.04"], saved.WslSystems);
-        Assert.Equal(["YubiKey", "GPG agent", "Windows SSH", "Debian", "Ubuntu-22.04"], model.Status.View.Rows.Select(r => r.Name));
+        Assert.Equal(["YubiKey", "GPG agent", Here.Name + " SSH", "Debian", "Ubuntu-22.04"], model.Status.View.Rows.Select(r => r.Name));
         Assert.Equal(6, _backend.Sent.Count(m => m.Type == ControlMessage.ReloadSettings));
     });
 
@@ -280,7 +287,7 @@ public sealed partial class WindowTests : IDisposable
         foreach (var s in model.Settings.Switches.Where(s => s.Wsl)) { s.On = true; await s.Applied; }
         var all = Texts();
         var heading = all.IndexOf("Linux systems (WSL)");
-        Assert.True(heading > all.IndexOf(page == 0 ? "Windows SSH" : "Notify me about problems"));
+        Assert.True(heading > all.IndexOf(page == 0 ? Here.Name + " SSH" : "Notify me about problems"));
         Assert.True(all.IndexOf("Debian") > heading && all.IndexOf("Ubuntu-22.04") > heading);
     });
 
@@ -352,7 +359,7 @@ public sealed partial class WindowTests : IDisposable
     [Theory]
     [InlineData(0, "All good!")]
     [InlineData(1, "Copy diagnosis")]
-    [InlineData(2, "Start with Windows")]
+    [InlineData(2, "Notify me about problems")]
     public void Screen_reader_finds_the_content_of_every_page(int page, string text) => Screen.Run(() =>
     {
         var model = Model();
@@ -392,13 +399,13 @@ public sealed partial class WindowTests : IDisposable
     [Fact]
     public void Tray_menu_has_every_entry_and_every_mood_an_icon() => Screen.Run(() =>
     {
-        using var tray = new Blimko.Desktop.TrayIcon();
+        using var tray = Screen.Tray();
         Assert.Equal(["Open Blimko", "Activity", "Restart GPG agent", "Settings", "Quit until next sign-in"],
             tray.Menu.Where(i => i.Click is not null).Select(i => i.Text));
         var opened = 0;
         tray.Open += () => opened++;
         tray.Menu.Single(i => i.Text == "Open Blimko").Click?.Invoke();
         Assert.Equal(1, opened);
-        Assert.Equal(5, Enum.GetValues<Mood>().Select(Blimko.Desktop.TrayIcon.FileName).Distinct().Count());
+        Assert.Equal(5, Enum.GetValues<Mood>().Select(Blimko.Desktop.Tray.FileName).Distinct().Count());
     });
 }

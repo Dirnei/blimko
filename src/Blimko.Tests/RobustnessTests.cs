@@ -14,7 +14,7 @@ public class UserPipeTests
 {
     private static readonly SecurityIdentifier Me = new("S-1-5-21-1-2-3-1001");
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("S-1-5-21-1-2-3-1001", true)]
     [InlineData("S-1-5-32-544", true)] // our own bridge, started as administrator
     [InlineData("S-1-5-21-1-2-3-1002", false)]
@@ -22,7 +22,7 @@ public class UserPipeTests
     public void Only_a_pipe_of_the_same_user_is_trusted(string owner, bool expected) =>
         Assert.Equal(expected, UserPipe.IsTrusted(new SecurityIdentifier(owner), Me));
 
-    [Fact]
+    [WindowsFact]
     public void Pipe_without_an_owner_is_not_trusted() => Assert.False(UserPipe.IsTrusted(null, Me));
 }
 
@@ -71,7 +71,7 @@ public sealed class SettingsTests : IDisposable
         Assert.False(Settings.Load(_instance).Notifications);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Variable_comes_back_with_its_kind()
     {
         var r = new UserRegistry(_instance);

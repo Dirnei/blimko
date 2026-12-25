@@ -1,4 +1,3 @@
-using System.Reflection;
 using Blimko.Activity;
 using Blimko.Repair;
 
@@ -8,17 +7,15 @@ namespace Blimko.Pin;
 /// With --self-test the window opens far outside the screen and cancels itself.</summary>
 public static class PinProgram
 {
-    public static int Run(string[] args, Func<string, byte[]> picture)
+    /// <param name="show">Makes the window. The value says whether it is only for the self-test.</param>
+    public static int Run(string[] args, Func<bool, Func<Prompt, PromptText, CancellationToken, PromptAnswer>> show)
     {
         var program = Environment.ProcessPath!;
         var instance = Instance.OfProgram(program);
         var test = args.Contains("--self-test");
         Action<string> log = instance is null ? _ => { } : new Log(instance.LogFile, "pin").Write;
         var agent = new ProcessTable().Find(Environment.ProcessId)?.ParentId ?? 0;
-
-        PinWindow? window = null;
-        window = new PinWindow(picture("pin-face.ico"), picture("tray-touch.ico")) { Hidden = test, Ready = w => { if (test) window!.Cancel(); } };
-        var reason = new PromptReason(window.Show, test ? null : instance?.ControlPipe, () => GnuPgUse.ByOthers(agent));
+        var reason = new PromptReason(show(test), test ? null : instance?.ControlPipe, () => GnuPgUse.ByOthers(agent));
 
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
@@ -35,4 +32,13 @@ public static class PinProgram
             return original is null ? null : OriginalPin.Start(original, log, args);
         }
     }
+
+    /// <summary>Blimko's window for Windows.</summary>
+    /// <param name="picture">Reads an icon by its name.</param>
+    public static int RunWindows(string[] args, Func<string, byte[]> picture) => Run(args, test =>
+    {
+        PinWindow? window = null;
+        window = new PinWindow(picture("pin-face.ico"), picture("tray-touch.ico")) { Hidden = test, Ready = _ => { if (test) window!.Cancel(); } };
+        return window.Show;
+    });
 }

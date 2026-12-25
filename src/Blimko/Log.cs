@@ -19,7 +19,7 @@ public sealed class Log(string file, string program, long maxBytes = 512 * 1024)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                Here.CreateFolder(Path.GetDirectoryName(file)!);
                 if (File.Exists(file) && new FileInfo(file).Length > maxBytes)
                     File.Move(file, Path.ChangeExtension(file, ".old.log"), overwrite: true);
                 var time = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
@@ -46,11 +46,11 @@ public sealed class RunMarker(string file)
         try
         {
             var previous = File.Exists(file) ? File.ReadAllText(file) : null;
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            Here.CreateFolder(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, session);
             return previous is null ? null
                 : previous == session ? "the previous run was killed or crashed"
-                : "the previous run ended together with the Windows session";
+                : "the previous run ended together with the session";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }

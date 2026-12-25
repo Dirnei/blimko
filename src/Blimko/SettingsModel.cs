@@ -42,6 +42,7 @@ public sealed class Switch(string title, string detail, bool on, Func<bool, Task
 /// <summary>The settings page, and the settings that the other pages read.</summary>
 public sealed class SettingsModel : Observable
 {
+    private static string StartName => OperatingSystem.IsWindows() ? "Start with Windows" : "Start at sign-in";
     private readonly Instance _instance;
     private readonly IBackend _backend;
 
@@ -52,7 +53,7 @@ public sealed class SettingsModel : Observable
         Update = new(updates, time, () => Current, SaveAsync);
         Switches =
         [
-            new("Start with Windows", "", Current.StartWithWindows, on => ChangeAsync(() => _backend.SetAutostart(on), s => s with { StartWithWindows = on })),
+            new(StartName, "", Current.StartWithWindows, on => ChangeAsync(() => _backend.SetAutostart(on), s => s with { StartWithWindows = on })),
             new("Notify me about problems", "", Current.Notifications, on => ChangeAsync(() => null, s => s with { Notifications = on })),
             new(Switch.PinWindow, "", Current.UsePinWindow, on => ChangeAsync(() => _backend.SetPinWindow(on), s => s with { UsePinWindow = on })),
             new(Switch.LookForUpdates, "Once a day, GitHub sees your IP address", Current.LookForUpdates, on => ChangeAsync(() => null, s => s with { LookForUpdates = on })),
@@ -66,7 +67,7 @@ public sealed class SettingsModel : Observable
 
     public UpdateModel Update { get; }
     public Switch[] Switches { get; private set; }
-    public IEnumerable<Switch> WindowsSwitches => Switches.Where(s => !s.Wsl);
+    public IEnumerable<Switch> OwnSwitches => Switches.Where(s => !s.Wsl);
     public IEnumerable<Switch> WslSwitches => Switches.Where(s => s.Wsl);
     public bool HasWsl => WslSwitches.Any();
 
@@ -77,7 +78,7 @@ public sealed class SettingsModel : Observable
         var names = _backend.WslSystems().Union(Current.WslSystems).ToArray();
         if (names.SequenceEqual(WslSwitches.Select(s => s.Title))) return;
         var known = WslSwitches.ToDictionary(s => s.Title);
-        Switches = [.. WindowsSwitches, .. names.Select(w => known.GetValueOrDefault(w)
+        Switches = [.. OwnSwitches, .. names.Select(w => known.GetValueOrDefault(w)
             ?? new Switch(w, "", Current.WslSystems.Contains(w), on => SwitchWslAsync(w, on)) { Wsl = true })];
         foreach (var changed in new[] { nameof(Switches), nameof(WslSwitches), nameof(HasWsl) }) Changed(changed);
     }

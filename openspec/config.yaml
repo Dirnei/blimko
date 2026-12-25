@@ -2,7 +2,7 @@ schema: spec-driven
 
 # Only constraints that cannot be read from the code.
 context: |
-  Blimko connects a YubiKey (through GnuPG's gpg-agent) to SSH on Windows and WSL 2.
+  Blimko connects a YubiKey (through GnuPG's gpg-agent) to SSH on Windows, WSL 2, Linux with systemd and macOS.
   docs/mockups/app.html is the reference for the look and the wording of the UI.
 
   Principles:
@@ -15,7 +15,7 @@ context: |
 
   Technical constraints:
   - .NET 10. All programs are compiled natively. The app uses Avalonia, and only the app contains it.
-  - The bridge must run in the user's desktop session. A Windows service cannot reach gpg-agent.
+  - On Windows the bridge must run in the user's desktop session. A service cannot reach gpg-agent there.
   - Programs that must survive an app update live outside the Velopack folder.
   - Must work with GnuPG 2.2 and with current versions.
   - Do not copy or translate code from wsl-ssh-pageant's main.go. Write it from the specs and the protocol documentation. The repair rules in gpgheal.go are our own and may be ported.
@@ -31,7 +31,7 @@ rules:
     - Name what was tested and what is only assumed.
   tasks:
     - Put checks of risky assumptions first.
-    - Automated tests must not need a YubiKey, a running gpg-agent or a real scheduled task. Mark tasks that need the real key.
+    - Automated tests must not need a YubiKey, a running gpg-agent or a real scheduled task. The tests in containers (tests/linux) may use all of that with keys made of software. Mark tasks that need the real key.
     - Mark steps that need the user, such as entering a PIN, unplugging the key, or changing their real setup.
 
 operations:

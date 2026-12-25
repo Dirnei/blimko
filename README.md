@@ -2,7 +2,9 @@
 
 # Blimko
 
-Your YubiKey for SSH, on Windows and WSL.
+Your YubiKey for SSH, on Windows, WSL and Linux.
+
+## Windows
 
 You need [Gpg4win](https://www.gpg4win.org) with `enable-putty-support` in `gpg-agent.conf`.
 
@@ -17,11 +19,22 @@ blimko uninstall   # or in the Windows settings
 
 To use it in WSL, switch your system on in Blimko's settings.
 
+## Linux
+
+You need GnuPG, systemd and FUSE (package `fuse3`).
+
+Download `Blimko.AppImage` from the [latest release](https://github.com/Dirnei/blimko/releases/latest), make it executable and run it.
+
+```sh
+~/.local/share/blimko/bin/blimko doctor      # when SSH does not work
+~/.local/share/blimko/bin/blimko uninstall   # then delete the AppImage
+```
+
 ## PIN window
 
 Switch on "Use Blimko for the PIN window" in the settings to see which program needs your PIN. Never enter the PIN when you did not start anything.
 
-To go back without Blimko, remove the line `pinentry-program ...blimko-pin.exe` from `gpg-agent.conf` and run `gpgconf --reload gpg-agent`.
+To go back without Blimko, remove the line `pinentry-program ...blimko-pin` from `gpg-agent.conf` and run `gpgconf --reload gpg-agent`.
 
 ## Updates
 
@@ -40,7 +53,9 @@ The first command must say "Good", the second "True".
 
 ## Build
 
-`.\build.ps1`, then `.\publish\bin\blimko.exe install`
+Windows: `.\build.ps1`, then `.\publish\bin\blimko.exe install`
+
+Linux: `sh build-unix.sh "$PWD/publish" 0.1.0`, then `publish/bin/blimko install`
 
 ## Licence
 

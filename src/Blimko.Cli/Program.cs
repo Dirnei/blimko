@@ -8,14 +8,15 @@ using Blimko.Ssh;
 using Blimko.Wsl;
 using Blimko;
 
-const string Usage = """
-    Blimko connects your YubiKey to SSH on Windows and WSL.
+var usage = $"""
+    Blimko connects your YubiKey to SSH{(OperatingSystem.IsWindows() ? " on Windows and WSL" : "")}.
 
       blimko install     Install or update Blimko for you and start it
           --replace-ssh-auth-sock   Let SSH use Blimko even if it uses another agent now
           --keep-ssh-auth-sock      Leave SSH_AUTH_SOCK alone if it is set
       blimko uninstall   Stop and remove Blimko
       blimko start       Start Blimko again after Quit
+      blimko stop        Stop Blimko until the next sign-in
       blimko status      Show whether SSH can use your YubiKey
       blimko doctor      Look for problems and say how to fix them
     """;
@@ -26,7 +27,7 @@ switch (Path.GetFileNameWithoutExtension(Environment.ProcessPath)!.ToLowerInvari
 {
     case "blimko-wsl": return WslHelper.Run(args);
     case "blimko-bridge": return await BridgeProgram.RunAsync(args);
-    case "blimko-pin": return PinProgram.Run(args, Picture);
+    case "blimko-pin" when OperatingSystem.IsWindows(): return PinProgram.RunWindows(args, Picture);
 }
 
 try
@@ -39,12 +40,13 @@ try
         ["install", .. var o] when o.All(x => x is "--replace-ssh-auth-sock" or "--keep-ssh-auth-sock") => await InstallAsync(instance, o),
         ["uninstall", .. var o] when o is [] or ["--keep-app"] => await new Installer(instance, Console.WriteLine, _ => null).UninstallAsync(new WslHost(), app: o is []) ? 0 : 1,
         ["start"] => await StartAsync(instance),
+        ["stop"] => await StopAsync(instance),
         ["start", "--after", var setup] when int.TryParse(setup, out var id) => await StartAfterAsync(instance, id),
         ["status"] => await StatusAsync(instance),
         ["doctor"] => await DoctorAsync(instance),
-        [] or ["--help" or "-h" or "help"] => Say(Usage, 0),
+        [] or ["--help" or "-h" or "help"] => Say(usage, 0),
         ["--version"] => Say(Log.Version, 0),
-        _ => Say("Unknown command.\n\n" + Usage, 2),
+        _ => Say("Unknown command.\n\n" + usage, 2),
     };
 }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
@@ -77,9 +79,16 @@ static async Task<int> InstallAsync(Instance instance, string[] options)
         Console.Write(question + " [y/n] ");
         return Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes";
     };
-    // blimko.exe lies in "bin"; the folder above has everything.
-    var source = Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd('\\'))!;
+    // The command lies in "bin"; the folder above has everything.
+    var source = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!;
     return await new Installer(instance, Console.WriteLine, ask).InstallAsync(source, new WslHost()) ? 0 : 1;
+}
+
+static async Task<int> StopAsync(Instance instance)
+{
+    if (OperatingSystem.IsWindows()) new QuitMarker(instance, QuitMarker.CurrentSession()).Set(); // also without a bridge, or the task would start one
+    await Starter.StopAsync(instance);
+    return Say("Blimko is stopped.", 0);
 }
 
 static async Task<int> StartAsync(Instance instance)
@@ -107,7 +116,7 @@ static async Task<int> StartAfterAsync(Instance instance, int setup)
 static async Task<int> StatusAsync(Instance instance)
 {
     var state = await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(3));
-    var view = StatusView.From(state, Settings.Load(instance).WslSystems, otherAgent: new UserRegistry(instance).EffectiveAuthSock != instance.AgentPipePath);
+    var view = StatusView.From(state, Settings.Load(instance).WslSystems, otherAgent: Registration.Of(instance).AuthSock != instance.AgentPipePath);
     Console.WriteLine($"{view.Title} {view.Text}");
     foreach (var row in view.Rows) Console.WriteLine($"  {row.FullName,-20}{row.Value}");
     return view.SshWorks ? 0 : 1;

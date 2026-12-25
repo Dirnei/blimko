@@ -1,6 +1,4 @@
 using System.Security.Principal;
-using Blimko.Ssh;
-using Blimko.Wsl;
 
 namespace Blimko;
 
@@ -56,9 +54,15 @@ public sealed record Instance(string Suffix)
         return "-" + me.User;
     });
 
-    public string AgentPipe => "blimko-ssh" + Suffix + User.Value;
-    public string AgentPipePath => @"\\.\pipe\" + AgentPipe;
-    public string ControlPipe => "blimko-control" + Suffix + User.Value;
+    // Outside of Windows, .NET makes a pipe with a path as its name into a socket at that path.
+    private string Pipe(string name) => OperatingSystem.IsWindows() ? $"blimko-{name}{Suffix}{User.Value}" : Path.Combine(ProgramFolder, "run", name + ".sock");
+
+    public string AgentPipe => Pipe("ssh");
+    /// <summary>What SSH_AUTH_SOCK is set to.</summary>
+    public string AgentPipePath => OperatingSystem.IsWindows() ? @"\\.\pipe\" + AgentPipe : AgentPipe;
+    public string ControlPipe => Pipe("control");
+    /// <summary>Only outside of Windows.</summary>
+    public string AppPipe => Pipe("app");
     /// <summary>The name without the user's ID, which the first builds of 0.1.0 set.</summary>
     public string OldAgentPipePath => @"\\.\pipe\blimko-ssh" + Suffix;
     public string TaskName => "Blimko" + Suffix;
@@ -69,25 +73,26 @@ public sealed record Instance(string Suffix)
     public string EnvironmentKey => IsDefault ? "Environment" : RegistryKey + @"\Environment";
     public string RunKey => IsDefault ? @"Software\Microsoft\Windows\CurrentVersion\Run" : RegistryKey + @"\Run";
 
-    private static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    public string ProgramFolder => Path.Combine(Local, "Programs", "Blimko" + Suffix);
+    private static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+    public string ProgramFolder => OperatingSystem.IsWindows() ? Path.Combine(Local, "Programs", "Blimko" + Suffix)
+        : Path.Combine(Local, (OperatingSystem.IsMacOS() ? "Blimko" : "blimko") + Suffix);
     public string BinFolder => Path.Combine(ProgramFolder, "bin");
     public string AppFolder => Path.Combine(ProgramFolder, "app");
-    public string DataFolder => Path.Combine(Local, "BlimkoData" + Suffix);
+    public string DataFolder => OperatingSystem.IsWindows() ? Path.Combine(Local, "BlimkoData" + Suffix) : Path.Combine(ProgramFolder, "data");
 
-    public string BridgeExe => Path.Combine(BinFolder, "blimko-bridge.exe");
-    public string PinExe => Path.Combine(BinFolder, "blimko-pin.exe");
-    public string CliExe => Path.Combine(BinFolder, "blimko.exe");
+    public string BridgeExe => Path.Combine(BinFolder, Here.Exe("blimko-bridge"));
+    public string PinExe => Path.Combine(BinFolder, Here.Exe("blimko-pin"));
+    public string CliExe => Path.Combine(BinFolder, Here.Exe("blimko"));
     /// <summary>The app, from the setup program if it was used.</summary>
-    public string AppExe => HasSetup ? SetupApp : OwnApp;
-    /// <summary>The app as "blimko install" puts it there from a build.</summary>
-    public string OwnApp => Path.Combine(AppFolder, "BlimkoApp.exe");
+    public string AppExe => HasSetup ? SetupApp : OperatingSystem.IsWindows() ? OwnApp : new FileInfo(OwnApp).LinkTarget ?? OwnApp;
+    /// <summary>The app as "blimko install" puts it there from a build. Outside of Windows it can be a link to a package, which lies where the user wants it.</summary>
+    public string OwnApp => Path.Combine(AppFolder, Here.Exe("BlimkoApp"));
 
     /// <summary>The name of the package. Velopack uses it for the folder.</summary>
     public string PackageId => "Blimko" + Suffix;
     public string SetupFolder => Path.Combine(Local, PackageId);
     public string SetupApp => Path.Combine(SetupFolder, "current", "BlimkoApp.exe");
-    public bool HasSetup => File.Exists(SetupApp);
+    public bool HasSetup => OperatingSystem.IsWindows() && File.Exists(SetupApp);
     public string WslHelper => Path.Combine(BinFolder, "blimko-wsl");
 
     public string SettingsFile => Path.Combine(DataFolder, "settings.json");

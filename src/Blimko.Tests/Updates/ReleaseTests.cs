@@ -30,7 +30,7 @@ public sealed class ReleaseKeys : IDisposable
 
     private static void Run(params string[] args)
     {
-        using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"OpenSSH\ssh-keygen.exe"), args) { CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true })!;
+        using var p = Process.Start(new ProcessStartInfo(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, @"OpenSSH\ssh-keygen.exe") : "ssh-keygen", args) { CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true })!;
         var error = p.StandardError.ReadToEndAsync();
         p.StandardOutput.ReadToEnd();
         p.WaitForExit();

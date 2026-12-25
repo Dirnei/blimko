@@ -13,6 +13,20 @@ public static class UserPipe
     /// <exception cref="UnauthorizedAccessException">The pipe belongs to someone else.</exception>
     public static async Task<NamedPipeClientStream> ConnectAsync(string name, int milliseconds, CancellationToken ct = default)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            var socket = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            try
+            {
+                await socket.ConnectAsync(milliseconds, ct).ConfigureAwait(false);
+                return socket;
+            }
+            catch
+            {
+                await socket.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
         // Identification only: a foreign server must not be able to act as this user.
         var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         try
@@ -28,6 +42,14 @@ public static class UserPipe
             await pipe.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>The process that connected.</summary>
+    internal static int ClientOf(NamedPipeServerStream pipe)
+    {
+        if (!OperatingSystem.IsWindows()) return Unix.ClientOf(pipe.SafePipeHandle);
+        Native.GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var process);
+        return (int)process;
     }
 
     /// <summary>What a program creates as administrator belongs to the group of administrators.</summary>

@@ -5,11 +5,8 @@ using Blimko.Pin;
 
 namespace Blimko.Desktop;
 
-/// <summary>One line of the tray menu. Without a text it is a line between the others.</summary>
-internal sealed record TrayItem(string Text, Action? Click = null);
-
-/// <summary>Blimko's own icon in the taskbar, because the one of Avalonia cannot show notifications.</summary>
-internal sealed unsafe partial class TrayIcon : IDisposable
+/// <summary>The icon in the taskbar of Windows, because the one of Avalonia cannot show notifications.</summary>
+internal sealed unsafe partial class TrayIcon : Tray
 {
     private const uint OnIcon = 0x8001, ContextMenu = 0x7B, Selected = 0x400, KeySelected = 0x401, NotificationClicked = 0x405;
     private static readonly Dictionary<nint, TrayIcon> Windows = [];
@@ -18,10 +15,7 @@ internal sealed unsafe partial class TrayIcon : IDisposable
 
     private readonly nint _window;
     private readonly Dictionary<Mood, nint> _faces;
-    private StatusView? _view;
     private bool _added;
-
-    public event Action? Open, OpenActivity, OpenSettings, OpenUpdate, Repair, Quit;
 
     public TrayIcon()
     {
@@ -45,33 +39,9 @@ internal sealed unsafe partial class TrayIcon : IDisposable
         catch (EntryPointNotFoundException) { }
     }
 
-    internal static string FileName(Mood mood) => mood switch
+    protected override void Show()
     {
-        Mood.Waiting => "tray-touch.ico", Mood.Asleep => "tray-asleep.ico", Mood.Missing => "tray-missing.ico", Mood.Curious => "tray-update.ico", _ => "tray-ready.ico",
-    };
-
-    internal TrayItem[] Menu =>
-    [
-        new(_view?.Title ?? "Blimko"),
-        new(""),
-        .. _view?.Update is { } version ? [new TrayItem($"Update to {version}…", () => OpenUpdate?.Invoke())] : Array.Empty<TrayItem>(),
-        new("Open Blimko", () => Open?.Invoke()),
-        new("Activity", () => OpenActivity?.Invoke()),
-        new("Restart GPG agent", () => Repair?.Invoke()),
-        new("Settings", () => OpenSettings?.Invoke()),
-        new(""),
-        new("Quit until next sign-in", () => Quit?.Invoke()),
-    ];
-
-    public void Update(StatusView view)
-    {
-        _view = view;
-        Show();
-    }
-
-    private void Show()
-    {
-        if (_view is not { } view) return;
+        if (View is not { } view) return;
         var d = Data(1 | 2 | 4 | 0x80); // message, icon, tooltip that Windows shows itself
         d.Message = OnIcon;
         d.Icon = _faces[view.Mood];
@@ -83,7 +53,7 @@ internal sealed unsafe partial class TrayIcon : IDisposable
     }
 
     /// <summary>Returns false when Windows did not take it.</summary>
-    public bool Notify(string title, string text)
+    public override bool Notify(string title, string text)
     {
         var d = Data(0x10);
         Put(title, d.InfoTitle, 64);
@@ -112,7 +82,7 @@ internal sealed unsafe partial class TrayIcon : IDisposable
 
     private void OnEvent(uint what, int x, int y)
     {
-        if (what is Selected or KeySelected or NotificationClicked) Dispatcher.UIThread.Post(() => Open?.Invoke());
+        if (what is Selected or KeySelected or NotificationClicked) Dispatcher.UIThread.Post(Clicked);
         else if (what == ContextMenu) ShowMenu(x, y);
     }
 
@@ -137,7 +107,7 @@ internal sealed unsafe partial class TrayIcon : IDisposable
         return bytes;
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         var d = Data(0);
         if (_added) Shell_NotifyIconW(2, &d); // otherwise it stays in the taskbar until the mouse passes over it

@@ -6,6 +6,7 @@ using Blimko.Checks;
 using Blimko.Install;
 using Blimko.Link;
 using Blimko.Pin;
+using Blimko.Repair;
 using Blimko.Ssh;
 using Blimko.Updates;
 using Blimko.Wsl;
@@ -19,7 +20,7 @@ internal sealed class Shell : IDisposable
     private readonly Instance _instance;
     private readonly ControlClient _client;
     private readonly MainModel _model;
-    private readonly TrayIcon _tray;
+    private readonly Tray _tray;
     private readonly Notifier _notifier;
     private readonly Log _log;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(10) };
@@ -31,7 +32,7 @@ internal sealed class Shell : IDisposable
         _client = new(instance.ControlPipe);
         _model = new(instance, new Backend(instance, _client, log, CopyAsync), new AppUpdates(instance, quit, log));
         _log = log;
-        _tray = new();
+        _tray = OperatingSystem.IsWindows() ? new TrayIcon() : new SystemTray();
         _notifier = new((title, text) => _tray.Notify(title, text));
         _tray.Open += ShowStatus;
         _tray.OpenActivity += () => Show(1);
@@ -54,6 +55,7 @@ internal sealed class Shell : IDisposable
     public void Start(bool byUser)
     {
         _client.Start();
+        if (OperatingSystem.IsLinux()) _ = Task.Run(() => new GnuPg(GnuPg.FindBin(), _log.Write).UseThisDesktop());
         _timer.Tick += async (_, _) => { await _model.Update.TickAsync(); await UpdateProgramsAsync(); };
         _timer.Start();
         if (byUser) ShowStatus();
@@ -75,14 +77,17 @@ internal sealed class Shell : IDisposable
     /// <summary>After an update of the app, the other programs follow. When a login was open for too long, the timer tries again.</summary>
     private async Task UpdateProgramsAsync()
     {
-        if (_updating || Instance.OfSetupApp(Environment.ProcessPath!) != _instance) return;
+        var package = OperatingSystem.IsWindows() ? null : Package.This;
+        if (_updating || package is null && Instance.OfSetupApp(Environment.ProcessPath!) != _instance) return;
         _updating = true;
         try
         {
-            var result = await Task.Run(() =>
+            var result = await Task.Run(async () =>
             {
-                new Installer(_instance, _log.Write, _ => null).RemoveOwnApp();
-                return new ProgramUpdate(_instance, SetupHooks.Programs, _log.Write, new WslHost()).RunAsync();
+                var installer = new Installer(_instance, _log.Write, _ => null);
+                if (package is null) installer.RemoveOwnApp();
+                else await installer.InstallFromPackageAsync(SetupHooks.Programs, package);
+                return await new ProgramUpdate(_instance, SetupHooks.Programs, _log.Write, new WslHost()).RunAsync();
             });
             if (result == _told) return;
             _told = result;
@@ -131,7 +136,7 @@ internal sealed class Shell : IDisposable
     private async void Quit()
     {
         // Also without a bridge, so that the scheduled task does not start one again.
-        new QuitMarker(_instance, QuitMarker.CurrentSession()).Set();
+        if (OperatingSystem.IsWindows()) new QuitMarker(_instance, QuitMarker.CurrentSession()).Set();
         await _client.SendAsync(new(ControlMessage.Quit), TimeSpan.FromSeconds(3));
         _quit();
     }

@@ -27,7 +27,7 @@ public sealed class AgentConfTests : IDisposable
     {
         File.WriteAllText(File_, before);
         var change = Conf.SwitchOn(Ours);
-        Assert.Equal(after == Ours ? "pinentry-program " + Ours + "\r\n" : after, File.ReadAllText(File_));
+        Assert.Equal(after == Ours ? "pinentry-program " + Ours + Environment.NewLine : after, File.ReadAllText(File_));
         Assert.Equal(Ours, Conf.Program);
         Assert.Equal(before, File.ReadAllText(File_ + AgentConf.BackupSuffix));
 

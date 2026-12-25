@@ -22,6 +22,7 @@ public sealed unsafe class OriginalPin : IPinProgram
     {
         _process = process;
         ProcessId = process.Id;
+        if (!OperatingSystem.IsWindows()) return;
         Native.AllowSetForegroundWindow((uint)process.Id); // gpg gave this right to us, but its window is the one to come up
         _job = Native.CreateJobObjectW(0, 0);
         var limits = new Native.JobLimits { Flags = Native.KillOnJobClose };
@@ -35,6 +36,8 @@ public sealed unsafe class OriginalPin : IPinProgram
 
     /// <summary>The program that GnuPG uses when gpg-agent.conf names none.</summary>
     public static string? FindDefault(string? gnuPgBin) => gnuPgBin is null ? null
+        : !OperatingSystem.IsWindows() ? Tool.Run(Path.Combine(gnuPgBin, "gpgconf"), ["--list-components"]).Output.Split('\n').Select(l => l.Trim().Split(':'))
+            .Where(p => p is ["pinentry", _, _, ..]).Select(p => Uri.UnescapeDataString(p[2])).FirstOrDefault(File.Exists)
         : new[] { "pinentry.exe", @"..\..\Gpg4win\bin\pinentry.exe", "pinentry-basic.exe" }.Select(f => Path.GetFullPath(Path.Combine(gnuPgBin, f))).FirstOrDefault(File.Exists);
 
     /// <summary>Returns null when it cannot be started.</summary>

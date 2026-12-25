@@ -33,7 +33,7 @@
           <TextBlock Text="{Binding Message}" Classes="small" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
       </Grid>
-      <ItemsControl ItemsSource="{Binding View.WindowsRows}" ItemTemplate="{StaticResource Row}" />
+      <ItemsControl ItemsSource="{Binding View.OwnRows}" ItemTemplate="{StaticResource Row}" />
       <StackPanel IsVisible="{Binding View.HasWsl}">
         <TextBlock Text="Linux systems (WSL)" Classes="heading" />
         <ItemsControl ItemsSource="{Binding View.WslRows}" ItemTemplate="{StaticResource Row}" />

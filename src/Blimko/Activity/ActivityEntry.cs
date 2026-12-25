@@ -67,7 +67,7 @@ public sealed class History
             Trim();
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+                Here.CreateFolder(Path.GetDirectoryName(_file)!);
                 if (++_linesInFile > Limit * 2)
                 {
                     File.WriteAllLines(_file + ".new", _entries.Select(Line));

@@ -6,11 +6,11 @@ using Blimko.Ssh;
 namespace Blimko.Pin;
 
 /// <summary>Looks for programs that ask gpg-agent for something without Blimko.</summary>
-public static unsafe class GnuPgUse
+public static unsafe partial class GnuPgUse
 {
     /// <summary>True also when it cannot be found out.</summary>
     /// <param name="agent">The process ID of gpg-agent.</param>
-    public static bool ByOthers(int agent) => SharedMemory() is not { } names || names.Any(IsPageantRequest) || HasClient(agent);
+    public static bool ByOthers(int agent) => OperatingSystem.IsLinux() ? LinuxHasClient() : !OperatingSystem.IsWindows() || SharedMemory() is not { } names || names.Any(IsPageantRequest) || HasClient(agent);
 
     /// <summary>
     /// Programs such as plink and WinSCP put each request into shared memory with a name that PuTTY chose.

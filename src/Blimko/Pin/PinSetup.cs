@@ -24,16 +24,15 @@ public sealed class PinSetup(Instance instance, Func<string?> conf, Func<string?
             if (!instance.IsDefault && string.IsNullOrEmpty(test)) return null;
             if (!string.IsNullOrEmpty(test) && bin is null) return Path.Combine(test, "gpg-agent.conf");
             // After GnuPG was removed, its settings are still there, and uninstall can clean them.
-            if (bin is null) return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "gnupg", "gpg-agent.conf");
-            var home = gnuPg.Run("gpgconf.exe", "--list-dirs", "homedir");
-            return home.Ok && home.Output.Trim() is { Length: > 0 } folder ? Path.Combine(Uri.UnescapeDataString(folder), "gpg-agent.conf") : null;
-        }, () => OriginalPin.FindDefault(bin), SelfTest, () => gnuPg.Run("gpgconf.exe", "--reload", "gpg-agent"));
+            if (bin is null) return Path.Combine(OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "gnupg") : Path.Combine(Here.Home, ".gnupg"), "gpg-agent.conf");
+            return gnuPg.Folder("homedir") is { } folder ? Path.Combine(folder, "gpg-agent.conf") : null;
+        }, () => OriginalPin.FindDefault(bin), SelfTest, () => gnuPg.Run("gpgconf", "--reload", "gpg-agent"));
     }
 
     public static bool IsOurs(string? program) => program is not null && Path.GetFileName(program) is var name
         && (name.Equals(PinFile, StringComparison.OrdinalIgnoreCase) || name.StartsWith("BLIMKO~", StringComparison.OrdinalIgnoreCase));
 
-    private const string PinFile = "blimko-pin.exe";
+    private static string PinFile => Here.Exe("blimko-pin");
 
     /// <summary>Returns the problem, or null. After a problem gpg-agent uses the same program as before.</summary>
     public string? SwitchOn()
@@ -89,6 +88,7 @@ public sealed class PinSetup(Instance instance, Func<string?> conf, Func<string?
 
     internal static unsafe string? ShortPath(string path)
     {
+        if (!OperatingSystem.IsWindows()) return null;
         var buffer = stackalloc char[1024];
         fixed (char* p = path) return Native.GetShortPathNameW(p, buffer, 1024) is > 0 and < 1024 and var n ? new(buffer, 0, (int)n) : null;
     }

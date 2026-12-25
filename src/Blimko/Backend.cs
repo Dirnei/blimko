@@ -30,7 +30,7 @@ public sealed class Backend(Instance instance, ControlClient client, Log log, Fu
 
     public Task<ControlMessage> SendAsync(ControlMessage message) => client.SendAsync(message);
     public void StartBridge() => Starter.StartBridge(instance);
-    public string? SetAutostart(bool on) => new UserRegistry(instance).SetAutostart(on);
+    public string? SetAutostart(bool on) => Registration.Of(instance).SetAutostart(on);
     public string? SetPinWindow(bool on)
     {
         var setup = PinSetup.For(instance);
@@ -39,8 +39,8 @@ public sealed class Backend(Instance instance, ControlClient client, Log log, Fu
         return problem;
     }
 
-    public string[] WslSystems() => _wsl.Systems();
-    public bool SshUsesOtherAgent() => new UserRegistry(instance).EffectiveAuthSock != instance.AgentPipePath;
+    public string[] WslSystems() => OperatingSystem.IsWindows() ? _wsl.Systems() : [];
+    public bool SshUsesOtherAgent() => Registration.Of(instance).AuthSock != instance.AgentPipePath;
 
     public WslResult SwitchWsl(string system, bool on)
     {

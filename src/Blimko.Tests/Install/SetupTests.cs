@@ -36,9 +36,9 @@ public class TaskTests
 public sealed class RegistryTests : IDisposable
 {
     private readonly Instance _instance = Instance.Named("reg-" + Guid.NewGuid().ToString("N")[..8]);
-    public void Dispose() => new UserRegistry(_instance).RemoveAll();
+    public void Dispose() { if (OperatingSystem.IsWindows()) new UserRegistry(_instance).RemoveAll(); }
 
-    [Fact]
+    [WindowsFact]
     public void Quit_counts_in_the_same_session_only()
     {
         new QuitMarker(_instance, "a").Set();
@@ -48,14 +48,14 @@ public sealed class RegistryTests : IDisposable
         Assert.False(new QuitMarker(_instance, "a").IsSet);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Session_id_is_known_and_stable()
     {
         Assert.NotEqual("unknown", QuitMarker.CurrentSession());
         Assert.Equal(QuitMarker.CurrentSession(), QuitMarker.CurrentSession());
     }
 
-    [Fact]
+    [WindowsFact]
     public void Variable_and_autostart_can_be_set_and_removed()
     {
         var r = new UserRegistry(_instance);
@@ -90,9 +90,10 @@ public sealed class CopyTests : IDisposable
     }
 }
 
-public class ShellBlockTests
+public class ShellLineTests
 {
-    private const string Body = "export X=1\n";
+    private const string Folder = "$HOME/.local/share/blimko", Other = "$HOME/.local/share/blimko-t";
+    private const string Line = "if [ -f \"$HOME/.local/share/blimko/env.sh\" ]; then . \"$HOME/.local/share/blimko/env.sh\"; fi # blimko";
 
     [Theory]
     [InlineData("")]
@@ -103,39 +104,54 @@ public class ShellBlockTests
     [InlineData("bytes \u00ff\u00e4\u0000\n")]
     public void Adding_and_removing_restores_every_byte(string content)
     {
-        var added = ShellBlock.Add(content, Body);
+        var added = ShellLine.Add(content, Folder);
         Assert.StartsWith(content, added);
-        Assert.Contains("\n" + Body, added);
-        Assert.Equal(content, ShellBlock.Remove(added));
+        Assert.Single(added[content.Length..].Split('\n'), l => l.StartsWith(Line));
+        Assert.True(ShellLine.Has(added, Folder));
+        Assert.Equal(added, ShellLine.Add(added, Folder));
+        Assert.Equal(content, ShellLine.Remove(added, Folder));
     }
 
-    [Theory]
-    [InlineData("a\n")]
-    [InlineData("a")]
-    [InlineData(null)]
-    public void Adding_twice_changes_only_the_block(string? content)
-    {
-        var twice = ShellBlock.Add(ShellBlock.Add(content, "old\n"), Body);
-        Assert.Equal(ShellBlock.Add(content, Body), twice);
-        Assert.Equal(content, ShellBlock.Remove(twice));
-    }
+    [Fact]
+    public void File_that_blimko_created_is_gone_afterwards() => Assert.Null(ShellLine.Remove(ShellLine.Add(null, Folder), Folder));
 
     [Fact]
     public void Text_the_user_added_below_stays()
     {
-        Assert.Equal("a\nmine\n", ShellBlock.Remove(ShellBlock.Add("a", Body) + "mine\n"));
-        Assert.Equal("mine\n", ShellBlock.Remove(ShellBlock.Add(null, Body) + "mine\n"));
-        Assert.Equal("a\nmine\n", ShellBlock.Remove(ShellBlock.Add(ShellBlock.Add("a\n", "old\n") + "mine\n", Body)));
+        Assert.Equal("a\nmine\n", ShellLine.Remove(ShellLine.Add("a", Folder) + "mine\n", Folder));
+        Assert.Equal("mine\n", ShellLine.Remove(ShellLine.Add(null, Folder) + "mine\n", Folder));
+        Assert.Equal("a\n", ShellLine.Remove(ShellLine.Add("a\n", Folder).TrimEnd('\n'), Folder)); // an editor cut the last line break
+    }
+
+    [Fact]
+    public void Another_instance_keeps_its_line()
+    {
+        var both = ShellLine.Add(ShellLine.Add("a\n", Folder), Other);
+        Assert.Equal(ShellLine.Add("a\n", Folder), ShellLine.Remove(both, Other));
+        Assert.Equal(ShellLine.Add("a\n", Other), ShellLine.Remove(both, Folder));
+    }
+
+    /// <summary>Until 0.1.0 everything was in a block of several lines.</summary>
+    [Theory]
+    [InlineData("a\n", "a\n", "")]
+    [InlineData("a", "a\n", "# The line above had no line break at its end.\n")]
+    [InlineData(null, "", "# Blimko created this file.\n")]
+    public void Old_block_becomes_the_line_in_the_same_place(string? before, string above, string note)
+    {
+        var old = above + "# >>> blimko >>>\n" + note + "if [ -x \"$HOME/.local/share/blimko/blimko-wsl\" ]; then\n  export SSH_AUTH_SOCK=x\nfi\n# <<< blimko <<<\n";
+        Assert.Equal(ShellLine.Add(before, Folder), ShellLine.Add(old, Folder));
+        Assert.Equal(ShellLine.Add(before, Folder) + "mine\n", ShellLine.Add(old + "mine\n", Folder));
+        Assert.Equal(before, ShellLine.Remove(old, Folder));
+        Assert.Equal(old, ShellLine.Remove(old, Other));
+        Assert.Empty(ShellLine.OtherSetup(old));
     }
 
     [Fact]
     public void Own_setup_is_found_with_its_line()
     {
         const string own = "# export SSH_AUTH_SOCK=no\nalias a=b\nexport SSH_AUTH_SOCK=\"$HOME/.ssh/agent.sock\"\n  echo $SSH_AUTH_SOCK\n";
-        var found = ShellBlock.OtherSetup(ShellBlock.Add(own, "export SSH_AUTH_SOCK=blimko\n") + "SSH_AUTH_SOCK=x\n").ToArray();
-        Assert.Equal((3, "export SSH_AUTH_SOCK=\"$HOME/.ssh/agent.sock\""), found[0]);
-        Assert.Equal("SSH_AUTH_SOCK=x", found[1].Text);
-        Assert.Equal(2, found.Length);
+        var found = ShellLine.OtherSetup(ShellLine.Add(own, Folder) + "SSH_AUTH_SOCK=x\n").ToArray();
+        Assert.Equal([(3, "export SSH_AUTH_SOCK=\"$HOME/.ssh/agent.sock\""), (6, "SSH_AUTH_SOCK=x")], found);
     }
 }
 
@@ -145,13 +161,13 @@ public class DoctorTests
     private static readonly DoctorFacts Good = new()
     {
         PipePath = Pipe, Installed = true, StartWithWindows = true, TaskExists = true, Bridge = new() { KeyPresent = true },
-        SavedAuthSock = Pipe, TerminalAuthSock = Pipe, GnuPg = new(2, 2, 27), AgentConf = @"C:\g\gpg-agent.conf", PuttySupport = true,
+        SavedAuthSock = Pipe, TerminalAuthSock = Pipe, GnuPg = new(2, 2, 27), AgentConf = @"C:\g\gpg-agent.conf", SshSupport = true,
         Keys = 1, GitInstalled = true, GitSsh = "C:/Windows/System32/OpenSSH/ssh.exe", GitHasOwnSsh = true, Touch = Touch.On,
         Wsl = [("Debian", new(true, "", []))],
     };
     private static Check Get(DoctorFacts f, string name) => Doctor.Judge(f).Single(c => c.Name == name);
 
-    [Fact]
+    [WindowsFact]
     public void Pin_window_is_only_mentioned_when_it_is_used()
     {
         Assert.DoesNotContain(Doctor.Judge(Good with { PinProgram = @"C:\other\pinentry.exe" }), c => c.Name == "PIN window");
@@ -160,6 +176,15 @@ public class DoctorTests
 
     [Fact]
     public void Everything_is_good() => Assert.All(Doctor.Judge(Good), c => { Assert.Equal(Verdict.Good, c.Verdict); Assert.Null(c.NextStep); });
+
+    [UnixFact]
+    public void Advice_fits_the_system()
+    {
+        var bad = new DoctorFacts { PipePath = "/p", AgentConf = "/h/.gnupg/gpg-agent.conf", SavedAuthSock = "/other", GnuPg = new(2, 1) };
+        var checks = Doctor.Judge(bad).Concat(Doctor.Judge(Good)).Concat(Doctor.Judge(Good with { StartWithWindows = false, GnuPg = null })).ToArray();
+        Assert.All(checks, c => Assert.DoesNotMatch("(?i)windows|putty|wsl|gpg4win|[.]exe", c.Text + c.NextStep));
+        Assert.Contains("\"enable-ssh-support\" to /h/.gnupg/gpg-agent.conf", Get(bad, "gpg-agent setting").NextStep);
+    }
 
     public static TheoryData<string, DoctorFacts, Verdict, string> Bad => new()
     {
@@ -177,7 +202,7 @@ public class DoctorTests
         { "SSH_AUTH_SOCK", Good with { TerminalAuthSock = @"\\.\pipe\other" }, Verdict.Problem, "new terminal" },
         { "GnuPG", Good with { GnuPg = null }, Verdict.Problem, "gpg4win" },
         { "GnuPG", Good with { GnuPg = new(2, 0, 30) }, Verdict.Problem, "gpg4win" },
-        { "gpg-agent setting", Good with { PuttySupport = false }, Verdict.Problem, @"""enable-putty-support"" to C:\g\gpg-agent.conf" },
+        { "gpg-agent setting", Good with { SshSupport = false }, Verdict.Problem, @"""enable-putty-support"" to C:\g\gpg-agent.conf" },
         { "Key", Good with { Bridge = null }, Verdict.Note, "Start Blimko" },
         { "Key", Good with { Bridge = new() }, Verdict.Problem, "Plug it in" },
         { "Key", Good with { Keys = null }, Verdict.Problem, "Restart GPG agent" },
@@ -192,7 +217,7 @@ public class DoctorTests
         { "WSL Debian", Good with { Wsl = [("Debian", new(true, "", ["~/.bashrc line 3: export"]))] }, Verdict.Note, "Remove those lines" },
     };
 
-    [Theory, MemberData(nameof(Bad))]
+    [WindowsTheory, MemberData(nameof(Bad))]
     public void Problem_comes_with_a_next_step(string name, DoctorFacts f, Verdict verdict, string next)
     {
         var c = Get(f, name);
@@ -237,7 +262,7 @@ public class DoctorTests
     {
         var waiting = new WaitingRequest(1, true, "Git", "Debian", "secretuser", "secret.example.org");
         var state = new BridgeState { KeyPresent = true, Waiting = waiting };
-        var facts = Good with { Bridge = state, SavedAuthSock = @"C:\Users\secretuser\x", PuttySupport = false, AgentConf = @"C:\Users\secretuser\gpg-agent.conf",
+        var facts = Good with { Bridge = state, SavedAuthSock = @"C:\Users\secretuser\x", SshSupport = false, AgentConf = @"C:\Users\secretuser\gpg-agent.conf",
             GitSsh = "ssh -i C:/Users/secretuser/key", Wsl = [("Debian", new(true, "", ["~/.bashrc line 1: SSH_AUTH_SOCK=/home/secretuser/x"])), ("Ubuntu", new(false, "sh: /home/secretuser/x: not found", []))] };
         var text = Doctor.Diagnosis(Doctor.Judge(facts), state);
         Assert.DoesNotContain("secret", text);

@@ -70,7 +70,7 @@ public sealed record Settings
 
     public void Save(Instance instance)
     {
-        Directory.CreateDirectory(instance.DataFolder);
+        Here.CreateFolder(instance.DataFolder);
         File.WriteAllBytes(instance.SettingsFile + ".new", JsonSerializer.SerializeToUtf8Bytes(this, CoreJson.Default.Settings));
         Patiently(() => { File.Move(instance.SettingsFile + ".new", instance.SettingsFile, overwrite: true); return this; });
     }

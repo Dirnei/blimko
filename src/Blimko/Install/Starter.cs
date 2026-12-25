@@ -9,13 +9,19 @@ public static class Starter
     /// <summary>Starts the bridge because the user wants it, so an earlier Quit no longer counts.</summary>
     public static void StartBridge(Instance instance)
     {
-        new QuitMarker(instance, QuitMarker.CurrentSession()).Clear();
-        // Through the task if there is one, so that the bridge does not depend on the program that started it.
-        if (BridgeTask.Exists(instance) && BridgeTask.Run(instance).Ok) return;
+        if (OperatingSystem.IsWindows()) new QuitMarker(instance, QuitMarker.CurrentSession()).Clear();
+        // Through the system if possible, so that the bridge does not depend on the program that started it.
+        if (Registration.Of(instance).StartBridge()) return;
         Launch(instance.BridgeExe, instance.Arguments);
     }
 
-    public static void StartApp(Instance instance) => Launch(instance.AppExe, ("--background " + instance.Arguments).Trim());
+    public static void StartApp(Instance instance)
+    {
+        if (HasDesktop) Launch(instance.AppExe, ("--background " + instance.Arguments).Trim());
+    }
+
+    /// <summary>On Linux the commands can also run without one, for example through SSH.</summary>
+    private static bool HasDesktop => !OperatingSystem.IsLinux() || new[] { "DISPLAY", "WAYLAND_DISPLAY" }.Any(n => Environment.GetEnvironmentVariable(n) is { Length: > 0 });
 
     /// <summary>Stops the bridge, and the app too unless it is the one that asks, and waits until they are gone.</summary>
     public static async Task StopAsync(Instance instance, bool app = true)
@@ -23,6 +29,7 @@ public static class Starter
         string[] programs = app ? [instance.BridgeExe, instance.SetupApp, instance.OwnApp] : [instance.BridgeExe];
         if (app) AppSignal.Send(instance, AppSignal.Quit);
         await ControlClient.SendOnceAsync(instance.ControlPipe, new(ControlMessage.Quit), TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        if (!OperatingSystem.IsWindows()) Registration.Of(instance).ReleaseBridge();
         for (var i = 0; i < 30 && Running(programs).Count > 0; i++) await Task.Delay(100).ConfigureAwait(false);
         foreach (var id in Running(programs))
         {
@@ -51,6 +58,12 @@ public static class Starter
 
     private static void Launch(string exe, string arguments)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // It must not end with the terminal or write into it.
+            Tool.Run("/bin/sh", ["-c", "trap '' HUP; \"$@\" </dev/null >/dev/null 2>&1 &", "sh", exe, .. arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)]);
+            return;
+        }
         using var p = Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
     }
 }

@@ -12,18 +12,19 @@ public delegate bool? Ask(string question);
 
 public sealed class Installer(Instance instance, Action<string> say, Ask ask)
 {
-    private readonly UserRegistry _registry = new(instance);
+    private readonly IRegistration _registration = Registration.Of(instance);
 
     /// <param name="source">A folder with "bin" and "app", as the build script creates it.</param>
     public async Task<bool> InstallAsync(string source, IWslHost wsl)
     {
-        var isHere = string.Equals(Path.GetFullPath(source).TrimEnd('\\'), instance.ProgramFolder, StringComparison.OrdinalIgnoreCase);
+        var isHere = string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(source)), instance.ProgramFolder, StringComparison.OrdinalIgnoreCase);
+        if (_registration.Obstacle is { } obstacle) { say(obstacle); return false; }
         if (instance.HasSetup && !isHere)
         {
             say("Blimko was installed with its setup program. Uninstall it first, or use the setup program of the other version.");
             return false;
         }
-        string[] needed = [@"bin\blimko.exe", @"bin\blimko-bridge.exe", @"bin\blimko-pin.exe", .. instance.HasSetup ? Array.Empty<string>() : [@"app\BlimkoApp.exe"]];
+        string[] needed = [.. new[] { "blimko", "blimko-bridge", "blimko-pin" }.Select(f => Path.Combine("bin", Here.Exe(f))), .. instance.HasSetup ? Array.Empty<string>() : [Path.Combine("app", Here.Exe("BlimkoApp"))]];
         foreach (var f in needed)
             if (!File.Exists(Path.Combine(source, f)))
             {
@@ -38,7 +39,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
 
         settings = TakeOverAuthSock(settings);
 
-        if (_registry.SetAutostart(settings.StartWithWindows) is { } problem)
+        if (_registration.SetAutostart(settings.StartWithWindows) is { } problem)
         {
             say(problem);
             return false;
@@ -76,13 +77,42 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
             File.Copy(Path.Combine(bin, Path.GetFileName(instance.CliExe)), instance.CliExe);
         }
         var settings = TakeOverAuthSock(Settings.Read(instance));
-        if (_registry.SetAutostart(settings.StartWithWindows) is { } problem) say(problem);
+        if (_registration.SetAutostart(settings.StartWithWindows) is { } problem) say(problem);
         Starter.StartBridge(instance);
 
         // When this returns, Velopack ends every program in its folder. So a program outside of it starts the app later.
         var setup = ProcessTable.Snapshot().Find(p => p.Id == Environment.ProcessId).Parent;
         using var p = Process.Start(new ProcessStartInfo(instance.CliExe, $"start --after {setup} {instance.Arguments}".TrimEnd())
             { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = instance.BinFolder });
+    }
+
+    /// <summary>
+    /// What the setup program does in Windows, the app does when its package starts for the first time on Linux or macOS. It
+    /// asks nothing, so an SSH_AUTH_SOCK that is set stays.
+    /// </summary>
+    /// <param name="bin">The folder with the programs inside of the package.</param>
+    /// <param name="app">The package.</param>
+    public async Task InstallFromPackageAsync(string bin, string app)
+    {
+        if (_registration.Obstacle is { } obstacle) { say(obstacle); return; }
+        LinkApp(app);
+        if (File.Exists(instance.BridgeExe)) return;
+        Copy(bin, instance.BinFolder);
+        var settings = TakeOverAuthSock(Settings.Read(instance));
+        if (_registration.SetAutostart(settings.StartWithWindows) is { } problem) say(problem);
+        Starter.StartBridge(instance);
+        if (await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(10)).ConfigureAwait(false) is null) say("the bridge did not start");
+    }
+
+    /// <summary>Remembers where the package is. The user may have moved it.</summary>
+    private void LinkApp(string app)
+    {
+        if (new FileInfo(instance.OwnApp).LinkTarget == app) return;
+        if (Directory.Exists(instance.AppFolder)) Directory.Delete(instance.AppFolder, true);
+        Here.CreateFolder(instance.ProgramFolder);
+        Directory.CreateDirectory(instance.AppFolder);
+        File.CreateSymbolicLink(instance.OwnApp, app);
+        if (File.Exists(instance.BridgeExe)) _registration.SetAutostart(Settings.Load(instance).StartWithWindows);
     }
 
     /// <summary>Lets SSH use Blimko instead of the agent it uses now.</summary>
@@ -98,6 +128,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
 
     private async Task ReplaceProgramsAsync(string source, Settings settings)
     {
+        Here.CreateFolder(instance.ProgramFolder);
         // Everything that can fail easily, such as a full disk, happens while the old version still runs.
         var staging = Path.Combine(instance.ProgramFolder, "new");
         var isUpdate = File.Exists(instance.BridgeExe);
@@ -105,7 +136,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         {
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
             foreach (var part in new[] { "bin", "app" }) Copy(Path.Combine(source, part), Path.Combine(staging, part));
-            BridgeTask.Remove(instance); // it would start the old bridge again while the files are replaced
+            _registration.ReleaseBridge(); // it would start the old bridge again while the files are replaced
             await Starter.StopAsync(instance).ConfigureAwait(false);
             Copy(Path.Combine(staging, "bin"), instance.BinFolder, move: true);
             Copy(Path.Combine(staging, "app"), instance.AppFolder, move: true);
@@ -113,7 +144,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         catch when (isUpdate)
         {
             say("The update failed, so the version that was there is started again.");
-            if (settings.StartWithWindows) BridgeTask.Register(instance);
+            _registration.SetAutostart(settings.StartWithWindows);
             Starter.StartBridge(instance);
             Starter.StartApp(instance);
             throw;
@@ -127,16 +158,15 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
 
     private Settings TakeOverAuthSock(Settings settings)
     {
-        var now = _registry.EffectiveAuthSock;
+        var now = _registration.AuthSock;
         if (now == instance.AgentPipePath)
         {
             settings.Save(instance);
             return settings;
         }
-        if (now == instance.OldAgentPipePath)
+        if (OperatingSystem.IsWindows() && now == instance.OldAgentPipePath)
         {
-            settings.Save(instance); // the user's own value is in there since the first install
-            _registry.UserAuthSock = instance.AgentPipePath;
+            settings = _registration.UseForSsh(settings);
             say("Blimko's address for SSH has changed. Programs that are already open have to be restarted, terminals too.");
             return settings;
         }
@@ -147,17 +177,15 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
             {
                 say($"""
                     SSH_AUTH_SOCK stays as it is, so SSH does not use Blimko by itself. There are two ways to use it:
-                      In one PowerShell window:  $env:SSH_AUTH_SOCK = '{instance.AgentPipePath}'
-                      For one server, in .ssh\config:  IdentityAgent {instance.AgentPipePath}
+                      {(OperatingSystem.IsWindows() ? $"In one PowerShell window:  $env:SSH_AUTH_SOCK = '{instance.AgentPipePath}'" : $"In one terminal:  export SSH_AUTH_SOCK='{instance.AgentPipePath}'")}
+                      For one server, in {(OperatingSystem.IsWindows() ? @".ssh\config" : "~/.ssh/config")}:  IdentityAgent {(instance.AgentPipePath.Contains(' ') ? $"\"{instance.AgentPipePath}\"" : instance.AgentPipePath)}
                     """);
                 if (yes is null) say("To switch without a question, run: blimko install --replace-ssh-auth-sock");
                 settings.Save(instance);
                 return settings;
             }
         }
-        settings = settings with { PreviousAuthSock = _registry.UserAuthSock, PreviousAuthSockExpands = _registry.UserAuthSockExpands };
-        settings.Save(instance); // first, so that the old value cannot get lost
-        _registry.UserAuthSock = instance.AgentPipePath;
+        settings = _registration.UseForSsh(settings);
         say("SSH uses Blimko now. Programs that are already open have to be restarted, terminals too.");
         return settings;
     }
@@ -178,15 +206,11 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         // First, because gpg-agent could not ask for the PIN any more without the program.
         if (PinSetup.For(instance).SwitchOff() is { } pin) { say(pin); ok = false; }
 
-        if (_registry.SetAutostart(false) is { } problem) { say(problem); ok = false; }
+        if (_registration.SetAutostart(false) is { } problem) { say(problem); ok = false; }
         await Starter.StopAsync(instance, app).ConfigureAwait(false); // Windows runs this from the app, which must not be ended then
 
-        if (_registry.UserAuthSock == instance.AgentPipePath || _registry.UserAuthSock == instance.OldAgentPipePath)
-        {
-            _registry.SetUserAuthSock(settings.PreviousAuthSock, settings.PreviousAuthSockExpands);
-            say(settings.PreviousAuthSock is { } old ? $"SSH_AUTH_SOCK is {old} again." : "SSH_AUTH_SOCK was removed.");
-        }
-        _registry.RemoveAll();
+        if (_registration.GiveBack(settings) is { } back) say(back);
+        _registration.RemoveAll();
 
         if (!ok)
         {
@@ -200,8 +224,9 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
             var r = Tool.Run(Path.Combine(instance.SetupFolder, "Update.exe"), ["--silent", "uninstall"], TimeSpan.FromSeconds(60));
             if (!r.Ok) { say("The app could not be removed. Uninstall Blimko in the Windows settings. " + r.Output); return false; }
         }
+        var package = OperatingSystem.IsWindows() || new FileInfo(instance.OwnApp).LinkTarget is null ? null : instance.AppExe;
         RemovePrograms();
-        say("Blimko was removed.");
+        say("Blimko was removed." + (package is null ? "" : $" You can delete {Package.FileOf(package)} now."));
         return true;
     }
 
@@ -210,7 +235,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
     {
         if (!Directory.Exists(instance.ProgramFolder)) return;
         try { Directory.Delete(instance.ProgramFolder, true); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is IOException or UnauthorizedAccessException)
         {
             using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                 $"/d /c \"for /l %i in (1,1,10) do if exist \"{instance.ProgramFolder}\" (ping -n 2 127.0.0.1 >nul & rmdir /s /q \"{instance.ProgramFolder}\")\"")

@@ -22,6 +22,7 @@ public static class Icons
             try
             {
                 image = icon.Face is { } face ? Face(face)
+                    : !OperatingSystem.IsWindows() ? null
                     : icon.System is { } system ? PictureFiles.OfSystem(system, light) is { } logo ? Load(logo) : null
                     : icon.File is { } program && PictureFiles.OfProgram(program) is { } file ? ProgramIcon.Read(file, 48) : null;
             }

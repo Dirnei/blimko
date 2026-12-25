@@ -22,7 +22,7 @@ New-Item "$Output\bin" -ItemType Directory -Force | Out-Null
 if ($LinuxHelper) { Copy-Item $LinuxHelper "$Output\bin\blimko-wsl" }
 else {
     # This runs next to the Windows builds.
-    $linux = Start-Job -ArgumentList $PSScriptRoot, "$Output\bin", $Version { param($Root, $Target, $Version) & "$Root\build-linux.ps1" -Output $Target -Version $Version }
+    $linux = Start-Job -ArgumentList $PSScriptRoot, "$Output\bin", $Version { param($Root, $Target, $Version) & "$Root\build-linux.ps1" -Output $Target -Version $Version -HelperOnly }
 }
 
 Push-Location $PSScriptRoot

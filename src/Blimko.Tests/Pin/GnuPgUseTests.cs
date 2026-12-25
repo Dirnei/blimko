@@ -6,7 +6,7 @@ using Blimko;
 
 public class GnuPgUseTests
 {
-    [Fact]
+    [WindowsFact]
     public void Shared_memory_of_other_pageant_clients_is_found()
     {
         var name = Guid.NewGuid().ToString("N");
@@ -18,7 +18,7 @@ public class GnuPgUseTests
         Assert.False(GnuPgUse.IsPageantRequest("BlimkoRequest-1"));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Connection_from_another_program_counts_but_not_one_to_itself()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

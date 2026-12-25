@@ -42,9 +42,9 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
 {
     public ActionButton[] Buttons { get; init; } = [];
     public StatusRow[] Rows { get; init; } = [];
-    public IEnumerable<StatusRow> WindowsRows => Rows.Where(r => !r.Wsl);
+    public IEnumerable<StatusRow> OwnRows => Rows.Where(r => !r.Wsl);
     public IEnumerable<StatusRow> WslRows => Rows.Where(r => r.Wsl);
-    /// <summary>Whether SSH in Windows can use the key right now.</summary>
+    /// <summary>Whether SSH on this system can use the key right now.</summary>
     public bool SshWorks { get; init; }
     public bool HasWsl => WslRows.Any();
     /// <summary>A new version the user can install, whatever else is going on.</summary>
@@ -66,8 +66,8 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
                 : new("YubiKey", s.KeyLastSeen is { } t ? $"Last seen {t.ToLocalTime():HH:mm}" : "", "Not found", Bad: true),
             s is null ? new("GPG agent", "", "Unknown", Bad: true)
                 : new("GPG agent", "", s.Agent switch { AgentState.Running => "Running", AgentState.NotRunning => "Not running", _ => "Not answering" }, s.Agent != AgentState.Running),
-            otherAgent ? new("Windows SSH", "SSH_AUTH_SOCK points to another agent", "Not connected", Bad: true)
-                : new("Windows SSH", "", s is null ? "Not connected" : "Connected", s is null),
+            otherAgent ? new(Here.Name + " SSH", "SSH_AUTH_SOCK points to another agent", "Not connected", Bad: true)
+                : new(Here.Name + " SSH", "", s is null ? "Not connected" : "Connected", s is null),
             .. wslSystems.Select(w => new StatusRow(w, "", s is null ? "Not connected" : "Switched on", s is null) { Wsl = true }),
         ],
     };
@@ -102,12 +102,15 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
                 { Buttons = [new("Fix it", UserAction.Repair, Primary: true), new("Show details", UserAction.ShowLog)] };
         if (update is not null)
             return new(Mood.Curious, "Something new!", $"Blimko {update}", $"Blimko: version {update} is available")
-                { Buttons = [new("See what is new", UserAction.ShowUpdate, Primary: true)] };
+                { Buttons = [new("See what is new", UserAction.ShowUpdate, Primary: true), .. Restart] };
         if (otherAgent)
             return new(Mood.Ready, "SSH uses another agent", "", "Blimko: your YubiKey is ready, but SSH uses another agent")
-                { Buttons = keepOtherAgent ? [] : [new("Use Blimko", UserAction.UseBlimko, Primary: true), new("Keep the other", UserAction.KeepOtherAgent)] };
-        return new(Mood.Ready, "All good!", "Your YubiKey is ready.", "Blimko: your YubiKey is ready");
+                { Buttons = keepOtherAgent ? Restart : [new("Use Blimko", UserAction.UseBlimko, Primary: true), new("Keep the other", UserAction.KeepOtherAgent), .. Restart] };
+        return new(Mood.Ready, "All good!", "Your YubiKey is ready.", "Blimko: your YubiKey is ready") { Buttons = Restart };
     }
+
+    /// <summary>Not every desktop on Linux shows the tray, so its menu entry is in the window too.</summary>
+    private static ActionButton[] Restart => OperatingSystem.IsWindows() ? [] : [new("Restart GPG agent", UserAction.Repair)];
 
     internal static string Wish(WaitingRequest w, string who) =>
         w.FileSignature ? $"{who} wants to sign a file"
@@ -153,7 +156,7 @@ public sealed record EntryView(string Day, string Time, string Title, string Det
             {
                 e.Detail,
                 (string.IsNullOrEmpty(e.Program) ? "Unknown program" : e.Program) + (e.StartedBy is null ? "" : ", started by " + e.StartedBy),
-                e.System is null ? "Windows" : e.System + " (WSL)",
+                e.System is null ? Here.Name : e.System + " (WSL)",
                 e.User is null or "git" ? null : "as user " + e.User, // every Git server uses the name git
                 e.Kind != EntryKind.Login ? null : e.Server is null ? "server unknown" : e.Server.StartsWith("SHA256:") ? "server key " + e.Server : null,
             }.Where(x => !string.IsNullOrEmpty(x)));

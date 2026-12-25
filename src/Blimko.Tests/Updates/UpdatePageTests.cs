@@ -66,7 +66,7 @@ public sealed partial class WindowTests
     {
         var view = (await WithOffer(Situations[situation])).Status.View;
         Assert.Equal((mood, New.Version), (view.Mood, view.Update));
-        using var tray = new Blimko.Desktop.TrayIcon();
+        using var tray = Screen.Tray();
         var opened = 0;
         tray.OpenUpdate += () => opened++;
         tray.Update(view);
@@ -145,12 +145,12 @@ public sealed partial class WindowTests
         await model.Status.RefreshStepsAsync();
         var w = Screen.Open(model, Palette.Light);
         Screen.Picture(w, "first-start-light");
-        Assert.Equal(["Use Blimko", "Keep the other"], model.Status.View.Buttons.Select(b => b.Label));
+        Assert.Equal(["Use Blimko", "Keep the other"], model.Status.View.Buttons.Select(b => b.Label).Where(l => l != "Restart GPG agent"));
         Assert.Contains(Screen.All<TextBlock>(w), t => t.IsEffectivelyVisible && t.Text!.StartsWith("Install Gpg4win"));
         w.Close();
 
         await model.Status.RunAsync(UserAction.KeepOtherAgent);
-        Assert.Empty(model.Status.View.Buttons);
+        Assert.DoesNotContain(model.Status.View.Buttons, b => b.Action != UserAction.Repair);
         Assert.DoesNotContain("use for ssh", _backend.Calls);
         await model.Status.RunAsync(UserAction.UseBlimko);
         Assert.Contains("use for ssh", _backend.Calls);

@@ -9,7 +9,13 @@ public static class SetupHooks
     /// <summary>The bridge, the commands and the WSL helper inside of the package.</summary>
     public static string Programs => Path.Combine(AppContext.BaseDirectory, "bin");
 
-    public static void Run(Instance instance) => VelopackApp.Build()
+    public static void Run(Instance instance)
+    {
+        if (OperatingSystem.IsWindows()) RunInWindows(instance);
+        else VelopackApp.Build().SetAutoApplyOnStartup(false).Run(); // there is no setup program
+    }
+
+    private static void RunInWindows(Instance instance) => VelopackApp.Build()
         .SetAutoApplyOnStartup(false) // nothing is installed without the user
         .OnAfterInstallFastCallback(_ => Guarded(instance, "install", log => new Installer(instance, log.Write, _ => null).InstallFromSetupAsync(Programs)))
         .OnBeforeUninstallFastCallback(_ =>

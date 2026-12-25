@@ -47,7 +47,7 @@ public sealed class AgentConf(string file)
         else
         {
             var firstBreak = text.IndexOf('\n');
-            var lineBreak = firstBreak == 0 || firstBreak > 0 && text[firstBreak - 1] != '\r' ? "\n" : "\r\n";
+            var lineBreak = firstBreak < 0 ? Environment.NewLine : firstBreak == 0 || firstBreak > 0 && text[firstBreak - 1] != '\r' ? "\n" : "\r\n";
             // Without a line break at the end of the file there is none after our line either. SwitchOff relies on that.
             text += text.Length == 0 || text.EndsWith('\n') ? line + lineBreak : lineBreak + line;
         }

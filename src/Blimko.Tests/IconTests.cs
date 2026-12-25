@@ -21,7 +21,7 @@ public class IconTests
         Assert.Null(PictureFiles.PickLogo([], light: true));
     }
 
-    [Fact]
+    [WindowsFact]
     public void Program_icon_comes_from_the_program() => Screen.Run(() =>
     {
         var program = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");

@@ -10,7 +10,7 @@ public sealed class AlreadyRunningException() : Exception("Blimko's bridge is al
 public sealed class ForeignPipeException(string message) : Exception(message);
 
 /// <summary>
-/// The named pipe for SSH clients. Several instances wait at any time, because Windows refuses clients
+/// The named pipe or socket for SSH clients. Several instances wait at any time, because Windows refuses clients
 /// that connect while none is waiting.
 /// </summary>
 public sealed class AgentPipe
@@ -19,6 +19,7 @@ public sealed class AgentPipe
     private readonly string _name;
     private readonly Func<Stream, int, CancellationToken, Task> _serve;
     private readonly Action<string> _log;
+    private readonly FileStream? _only;
     private readonly System.Collections.Concurrent.ConcurrentQueue<NamedPipeServerStream> _ready = new();
 
     /// <exception cref="AlreadyRunningException"/>
@@ -26,6 +27,13 @@ public sealed class AgentPipe
     public AgentPipe(string name, Func<Stream, int, CancellationToken, Task> serve, Action<string> log)
     {
         (_name, _serve, _log) = (name, serve, log);
+        if (!OperatingSystem.IsWindows())
+        {
+            // A socket file can be left over, and .NET just replaces it. So the lock decides who is the first.
+            _only = Unix.Claim(name + ".lock") ?? throw new AlreadyRunningException();
+            while (_ready.Count < Waiting) _ready.Enqueue(Create());
+            return;
+        }
         try { _ready.Enqueue(Create(PipeOptions.FirstPipeInstance)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) 
         {
@@ -39,7 +47,11 @@ public sealed class AgentPipe
         while (_ready.Count < Waiting) _ready.Enqueue(Create());
     }
 
-    public Task RunAsync(CancellationToken ct) => Task.WhenAll(Enumerable.Range(0, Waiting).Select(_ => AcceptAsync(ct)));
+    public async Task RunAsync(CancellationToken ct)
+    {
+        await Task.WhenAll(Enumerable.Range(0, Waiting).Select(_ => AcceptAsync(ct))).ConfigureAwait(false);
+        if (_only is not null) await _only.DisposeAsync().ConfigureAwait(false);
+    }
 
     private NamedPipeServerStream Create(PipeOptions extra = 0) =>
         new(_name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
@@ -77,8 +89,7 @@ public sealed class AgentPipe
         {
             try
             {
-                Native.GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var process);
-                await _serve(pipe, (int)process, ct).ConfigureAwait(false);
+                await _serve(pipe, UserPipe.ClientOf(pipe), ct).ConfigureAwait(false);
             }
             catch (InvalidDataException e) { _log("closed a connection: " + e.Message); }
             catch (Exception e) when (e is IOException or OperationCanceledException) { } // the client is gone

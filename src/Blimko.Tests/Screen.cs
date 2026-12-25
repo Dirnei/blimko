@@ -17,6 +17,9 @@ internal static class Screen
     public static void Run(Action test) => Session.Dispatch(test, default).GetAwaiter().GetResult();
     public static void Run(Func<Task> test) => Session.Dispatch(async () => { await test(); return true; }, default).GetAwaiter().GetResult();
 
+    /// <summary>The icon in the taskbar, or on Linux and macOS a tray that nobody sees.</summary>
+    public static Tray Tray() => OperatingSystem.IsWindows() ? new Blimko.Desktop.TrayIcon() : new SystemTray();
+
     public static MainWindow Open(MainModel model, Palette colors)
     {
         var w = new MainWindow(model, colors);

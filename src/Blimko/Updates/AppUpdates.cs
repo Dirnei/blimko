@@ -36,13 +36,13 @@ public sealed class AppUpdates(Instance instance, Action quit, Log log) : IUpdat
     {
         if (_found is not { } release || release.Version != offer.Version) throw new UpdateException("Look for updates again.");
         var manager = Manager(new NoSource());
-        if (!manager.IsInstalled) throw new UpdateException("This Blimko was built from source. Download the setup program from GitHub.");
+        if (!manager.IsInstalled) throw new UpdateException("This Blimko was built from source. Download Blimko from GitHub.");
 
         var folder = Path.Combine(instance.DataFolder, "update");
         try
         {
             var shown = new Progress<int>(mb => progress($"Downloading… {mb} MB")); // back on the window's thread
-            var file = await Task.Run(() => _updater.DownloadAsync(release, $"{instance.PackageId}-{release.Version.ToString(3)}-full.nupkg", folder, ((IProgress<int>)shown).Report));
+            var file = await Task.Run(() => _updater.DownloadAsync(release, $"{instance.PackageId}-{release.Version.ToString(3)}-{(OperatingSystem.IsWindows() ? "" : OperatingSystem.IsMacOS() ? "osx-" : "linux-")}full.nupkg", folder, ((IProgress<int>)shown).Report));
             var package = await VelopackAsset.FromNupkgGenerateChecksumAsync(file);
             manager = Manager(new CheckedFile(file));
             await manager.DownloadUpdatesAsync(new UpdateInfo(package, false));
@@ -50,7 +50,7 @@ public sealed class AppUpdates(Instance instance, Action quit, Log log) : IUpdat
             progress("Waiting for open logins…");
             if (!await Task.Run(() => ProgramUpdate.WaitUntilIdleAsync(instance, TimeSpan.FromMinutes(2)))) throw new UpdateException("Postponed. A login is still open.");
             log.Write($"installing {release.Version.ToString(3)}");
-            manager.WaitExitThenApplyUpdates(package, silent: true, restart: true, ["--background"]);
+            manager.WaitExitThenApplyUpdates(package, silent: true, restart: true, ["--background", .. OperatingSystem.IsWindows() ? [] : instance.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)]);
             quit();
         }
         catch (Exception e) when (e is not UpdateException)

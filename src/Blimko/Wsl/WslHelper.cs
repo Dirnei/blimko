@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Text;
-using Blimko.Checks;
+using Blimko.Install;
 using Blimko.Ssh;
 
 namespace Blimko.Wsl;
@@ -13,6 +12,8 @@ public static class WslHelper
 {
     private static readonly string folder = Path.GetDirectoryName(Environment.ProcessPath)!;
     private static readonly string home = Environment.GetEnvironmentVariable("HOME") ?? "/";
+    // Not the path of this program: that one is resolved, and the home folder may be a link.
+    private static readonly string shellFolder = Path.Combine(home, ".local", "share", Path.GetFileName(folder));
     private static readonly string relayFile = Path.Combine(folder, "relay"), socketFile = Path.Combine(folder, "agent.sock"), lockFile = Path.Combine(folder, "lock"), pidFile = Path.Combine(folder, "pid");
 
     public static int Run(string[] args) => args switch
@@ -32,64 +33,22 @@ public static class WslHelper
         File.WriteAllLines(relayFile, [path, .. relayArguments]);
         Stop(); // an older version of the helper may still run
 
-        // Not cut from the path of this program: that one is resolved, and the home folder may be a link.
         var name = "$HOME/.local/share/" + Path.GetFileName(folder);
         var body = $"""
-            # Switch it off in Blimko's settings instead of editing this.
             if [ -x "{name}/blimko-wsl" ]; then
               export SSH_AUTH_SOCK="{name}/agent.sock"
               "{name}/blimko-wsl" start
             fi
 
-            """.Replace("\r", "");
-        var zsh = Path.Combine(home, ".zshrc");
-        foreach (var file in File.Exists(zsh) ? [Path.Combine(home, ".bashrc"), zsh] : new[] { Path.Combine(home, ".bashrc") })
-        {
-            var old = File.Exists(file) ? File.ReadAllText(file, Encoding.Latin1) : null;
-            var changed = ShellBlock.Add(old, body);
-            if (changed != old) Replace(file, changed);
-        }
+            """;
+        ShellFiles.Add(home, shellFolder, body);
         PrintOtherSetup();
         return Start();
     }
 
-    // The old content stays until the new one is complete on the disk.
-    private static void Replace(string file, string content)
-    {
-        var target = new FileInfo(file).LinkTarget is null ? file : File.ResolveLinkTarget(file, returnFinalTarget: true)!.FullName; // a link stays a link
-        var fresh = target + ".blimko-new";
-        try
-        {
-            using (var f = new FileStream(fresh, FileMode.Create, FileAccess.Write))
-            {
-                f.Write(Encoding.Latin1.GetBytes(content));
-                f.Flush(flushToDisk: true);
-            }
-            if (File.Exists(target))
-            {
-                using (new FileStream(target, FileMode.Open, FileAccess.Write)) { } // a file the user made read-only stays as it is
-                File.SetUnixFileMode(fresh, File.GetUnixFileMode(target));
-            }
-            File.Move(fresh, target, overwrite: true);
-        }
-        catch
-        {
-            File.Delete(fresh);
-            throw;
-        }
-    }
-
     private static int Uninstall()
     {
-        foreach (var name in new[] { ".bashrc", ".zshrc" })
-        {
-            var file = Path.Combine(home, name);
-            if (!File.Exists(file)) continue;
-            var old = File.ReadAllText(file, Encoding.Latin1);
-            var changed = ShellBlock.Remove(old);
-            if (changed is null) File.Delete(file);
-            else if (changed != old) Replace(file, changed);
-        }
+        ShellFiles.Remove(home, shellFolder);
         Stop();
         // Only what belongs to Blimko, then the folder if nothing else is in it.
         foreach (var f in new[] { relayFile, socketFile, lockFile, pidFile, Environment.ProcessPath! }) File.Delete(f);
@@ -101,20 +60,12 @@ public static class WslHelper
     {
         PrintOtherSetup();
         if (Relay() is not { } relay || !File.Exists(relay[0])) return Fail("Blimko's program on Windows was not found.");
-        var bashrc = Path.Combine(home, ".bashrc");
-        return File.Exists(bashrc) && File.ReadAllText(bashrc, Encoding.Latin1).Contains("# >>> blimko >>>\n") ? 0 : Fail("Blimko's lines in .bashrc are missing.");
+        return ShellFiles.Has(home, shellFolder) ? 0 : Fail("Blimko's line in .bashrc is missing.");
     }
 
     private static void PrintOtherSetup()
     {
-        foreach (var name in new[] { ".bashrc", ".bash_profile", ".profile", ".zshrc", ".zshenv", ".zprofile" })
-        {
-            var file = Path.Combine(home, name);
-            if (!File.Exists(file)) continue;
-            foreach (var (line, text) in ShellBlock.OtherSetup(File.ReadAllText(file, Encoding.Latin1)))
-                Console.WriteLine($"{WslSetup.WarningPrefix}~/{name} line {line}: {Text(text)}");
-        }
-        static string Text(string s) => Blimko.Ssh.Text.Clean(s);
+        foreach (var line in ShellFiles.OtherSetup(home)) Console.WriteLine(WslSetup.WarningPrefix + line);
     }
 
     // Runs in every new shell, so it has to be quick and silent.
