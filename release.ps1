@@ -1,9 +1,11 @@
 # Makes a release:   .\release.ps1 v1.3.0
 # Pushes the tag, waits for the draft that the workflow builds, checks it, signs it and publishes it. It can be stopped
 # and started again at any time. Needs the release key and a token for this repository with "Contents: read and write".
+# The token is asked for, or comes from 1Password when BLIMKO_RELEASE_TOKEN has its secret reference (op://...).
 param(
     [Parameter(Mandatory)][string]$Tag,
     [string]$Key = "$env:USERPROFILE\.ssh\blimko-release",
+    [string]$TokenReference = $env:BLIMKO_RELEASE_TOKEN,
     [string]$Cosign, [string]$Api = 'https://api.github.com', [int]$WaitSeconds = 20) # the last three are for the test
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -65,8 +67,13 @@ if (-not (Test-Path $Key)) { throw "The release key is missing: $Key" }
 $notes = "docs/releases/$($version -replace '-.*').md"
 if (-not (Test-Path "$PSScriptRoot\$notes")) { throw "The release notes are missing: $notes" }
 
-$secret = Read-Host 'GitHub token' -AsSecureString
-$headers = @{ Authorization = "Bearer $((New-Object Net.NetworkCredential '', $secret).Password)"; Accept = 'application/vnd.github+json' }
+if ($TokenReference) {
+    if ($TokenReference -notlike 'op://*') { throw 'BLIMKO_RELEASE_TOKEN must be a 1Password reference (op://...), not the token itself.' }
+    $token = op read $TokenReference
+    if ($LASTEXITCODE -ne 0 -or -not $token) { throw '1Password did not give the token.' }
+}
+else { $token = (New-Object Net.NetworkCredential '', (Read-Host 'GitHub token' -AsSecureString)).Password }
+$headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json' }
 
 # The commit comes from this PC and not from GitHub, where a stolen account could move the tag.
 $commit = git -C $PSScriptRoot rev-parse --verify --quiet "refs/tags/$Tag^{commit}"
