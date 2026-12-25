@@ -46,11 +46,9 @@ jobs:
           name: linux-test
           path: out/results
 
-  # Nobody has tested Blimko on a Mac yet, so this does not stop a release and a release has no files for it.
   mac:
     runs-on: macos-15
     timeout-minutes: 30
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,15 +56,14 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: sh build-unix.sh "$PWD/out" 0.1.0 Blimko
+      - run: sh build-unix.sh "$PWD/out/old" 0.0.1 Blimko-lt
+      - run: sh build-unix.sh "$PWD/out/new" 0.0.2 Blimko-lt
       - run: brew list gnupg > /dev/null 2>&1 || brew install --quiet gnupg
-      - run: sh tests/mac-test.sh out
+      - run: sh tests/mac-test.sh out/old out/new
       - run: dotnet test src/Blimko.Tests
         if: always()
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: mac
-          path: |
-            out/package
-            out/screen.png
+          path: out/old/screen.png

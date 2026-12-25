@@ -2,7 +2,7 @@
 
 # Blimko
 
-Your YubiKey for SSH, on Windows, WSL and Linux.
+Your YubiKey for SSH, on Windows, WSL, Linux and macOS.
 
 ## Windows
 
@@ -30,6 +30,17 @@ Download `Blimko.AppImage` from the [latest release](https://github.com/Dirnei/b
 ~/.local/share/blimko/bin/blimko uninstall   # then delete the AppImage
 ```
 
+## macOS
+
+You need a Mac with an Apple chip and GnuPG, for example from [Homebrew](https://brew.sh): `brew install gnupg`
+
+Download `Blimko-osx-Setup.pkg` from the [latest release](https://github.com/Dirnei/blimko/releases/latest) and open it. It is not signed by Apple yet, so macOS blocks it. Check the download, then choose "Open Anyway" in System Settings, "Privacy & Security".
+
+```sh
+~/Library/Application\ Support/Blimko/bin/blimko doctor      # when SSH does not work
+~/Library/Application\ Support/Blimko/bin/blimko uninstall   # then delete the app
+```
+
 ## PIN window
 
 Switch on "Use Blimko for the PIN window" in the settings to see which program needs your PIN. Never enter the PIN when you did not start anything.
@@ -55,7 +66,7 @@ The first command must say "Good", the second "True".
 
 Windows: `.\build.ps1`, then `.\publish\bin\blimko.exe install`
 
-Linux: `sh build-unix.sh "$PWD/publish" 0.1.0`, then `publish/bin/blimko install`
+Linux and macOS: `sh build-unix.sh "$PWD/publish" 0.1.0`, then `publish/bin/blimko install`
 
 ## Licence
 

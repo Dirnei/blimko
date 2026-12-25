@@ -6,7 +6,7 @@ $Output = (New-Item $Output -ItemType Directory -Force).FullName
 
 $notes = "$PSScriptRoot\docs\releases\$($Version -replace '-.*').md"
 if (-not (Test-Path $notes)) { throw "The release notes are missing: $notes" }
-$names = 'Blimko-win-Setup.exe', "Blimko-$Version-full.nupkg", 'Blimko.AppImage', "Blimko-$Version-linux-full.nupkg"
+$names = 'Blimko-win-Setup.exe', "Blimko-$Version-full.nupkg", 'Blimko.AppImage', "Blimko-$Version-linux-full.nupkg", 'Blimko-osx-Setup.pkg', "Blimko-$Version-osx-full.nupkg"
 $missing = $names | Where-Object { -not (Test-Path "$Package\$_") }
 if ($missing) { throw "Missing in ${Package}: $($missing -join ', ')" }
 $names | ForEach-Object { Get-Item "$Package\$_" } | Copy-Item -Destination $Output

@@ -6,9 +6,9 @@ namespace Blimko.Repair;
 /// </summary>
 public static partial class ReaderWatch
 {
-    /// <param name="devices">Where Linux lists the USB devices. Tests use a folder of their own.</param>
+    /// <param name="devices">Where Linux lists the USB devices. Tests use a folder of their own, on macOS too.</param>
     public static bool IsKeyPresent(string? devices = null) =>
-        OperatingSystem.IsWindows() ? WindowsIsKeyPresent() : OperatingSystem.IsMacOS() ? MacIsKeyPresent() : LinuxIsKeyPresent(devices ?? UsbDevices);
+        OperatingSystem.IsWindows() ? WindowsIsKeyPresent() : OperatingSystem.IsMacOS() && devices is null ? MacIsKeyPresent() : LinuxIsKeyPresent(devices ?? UsbDevices);
 
     public static void Start(Action<bool> changed, string? devices = null) => new Thread(() =>
     {

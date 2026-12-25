@@ -42,8 +42,8 @@ Avalonia's tray icon on Linux and macOS. Notifications go through `notify-send` 
 ### Packages
 Velopack makes an AppImage. It has no installer, so the app installs the other programs at its first start and keeps a link to itself, because the user may move the file. The version of the programs is in a file beside them, because Linux programs carry none.
 
-### No release for macOS before a test on a Mac
-The test workflow builds and tests on a Mac and keeps the app as an artifact, but a failure there does not stop a release, and a release has no files for macOS. Publishing an app that nobody has started would only cost trust.
+### An installer for macOS
+The release has the `.pkg` of Velopack. macOS runs an app from a downloaded zip in a temporary, read-only folder until the user moves it, and Blimko's start entries would point there. Files from an installer do not have this problem. The Mac job of the test workflow has to pass before a release.
 
 ### Restart in the window
 GNOME shows no tray icons by default, so on Linux and macOS the status page also has "Restart GPG agent".
@@ -63,7 +63,7 @@ On Windows, installation and the update between two packages work as before.
 
 ## Assumed
 
-- Everything about macOS: it compiles, but nothing of it has run.
+- The installer on macOS: the test takes the app out of it, because the installer would start it as the user's own Blimko. The first start and the update from a package have not run yet.
 - The YubiKey on Linux: noticing it was only tested with a folder that looks like `/sys/bus/usb/devices`, using it through scdaemon not at all.
 - Wayland desktops, tray icons and the focus of the PIN window on GNOME and KDE. The container only has X11 with a small window manager.
 - The workflows. They have not run on GitHub yet.

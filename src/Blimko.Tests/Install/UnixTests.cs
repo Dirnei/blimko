@@ -116,7 +116,6 @@ public sealed class UnixTests : IDisposable
     [UnixFact]
     public void YubiKey_is_found_by_its_manufacturer()
     {
-        if (!OperatingSystem.IsLinux()) return;
         void Device(string name, string vendor) { Directory.CreateDirectory(Path.Combine(_folder, name)); File.WriteAllText(Path.Combine(_folder, name, "idVendor"), vendor + "\n"); }
         Device("1-1", "046d");
         Directory.CreateDirectory(Path.Combine(_folder, "1-1:1.0")); // a part of a device has none

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs a build next to a real Blimko as the instance "lt", signs in with a key of software and uninstalls it again.
 # Uses an own GPG folder. Needs GnuPG.
-#   mac-test.sh PROGRAMS    The output of build-unix.sh
+#   mac-test.sh PROGRAMS [NEWER]    Two outputs of build-unix.sh. With NEWER, both need the package ID Blimko-lt, and the
+#                                   packages are tested too: the first start and the update.
 set -u
 B=$(cd "$1" && pwd) P="$HOME/Library/Application Support/Blimko-lt" failed=0
 SOCK="$P/run/ssh.sock" cli="$P/bin/blimko"
@@ -19,6 +20,10 @@ echo enable-ssh-support > "$GNUPGHOME/gpg-agent.conf"
 gpg --quiet --batch --pinentry-mode loopback --passphrase '' --quick-gen-key test@example.invalid ed25519 sign never
 gpg --list-secret-keys --with-colons --with-keygrip | sed -n 's/^grp:*\([0-9A-F]*\):/\1/p' > "$GNUPGHOME/sshcontrol"
 launchctl setenv GNUPGHOME "$GNUPGHOME" # for the bridge, which launchd starts
+
+# There may be no YubiKey. Test instances look into this folder instead.
+usb() { (umask 077; mkdir -p "$P/data/test-usb/1-1"; echo 1050 > "$P/data/test-usb/1-1/idVendor"); }
+usb
 
 ok 'gpg-agent offers the key' asks "$(gpgconf --list-dirs agent-ssh-socket)"
 ok 'install' sh -c "SSH_AUTH_SOCK= '$B/bin/blimko' install --instance lt < /dev/null"
@@ -39,6 +44,51 @@ cat "$P/data/blimko.log"
 ok 'uninstall' "$cli" uninstall --instance lt
 ok 'nothing is left' within 5 gone
 if [ -e /tmp/blimko-zshrc ]; then ok '.zshrc is as before' cmp /tmp/blimko-zshrc "$HOME/.zshrc"; else ok 'no .zshrc as before' test ! -e "$HOME/.zshrc"; fi
+
+if [ $# -gt 1 ]; then
+  N=$(cd "$2" && pwd) work=$(cd "$(mktemp -d /tmp/blimko-package.XXXXXX)" && pwd -P) # /tmp is a link
+  app="$work/Blimko-lt.app"
+  file() { ls "$1"/package/*-osx-full.nupkg; }
+  version() { basename "$(file "$1")" | sed 's/.*-\([0-9.]*\)-osx.*/\1/'; }
+  old=$(version "$B") new=$(version "$N")
+  # Not installed, because the installer would start the app as the user's real Blimko.
+  ok 'the installer contains the app' sh -c "pkgutil --expand-full '$B/package/Blimko-lt-osx-Setup.pkg' '$work/pkg' && mv \"\$(find '$work/pkg' -name Blimko-lt.app | head -n 1)\" '$app'"
+
+  # The new version is published in a folder that only test instances look at, signed with a throwaway key.
+  usb
+  cat > "$work/publish.sh" <<F
+set -e
+umask 077
+mkdir "$P/data/test-release"
+cd "$P/data/test-release"
+cp "$(file "$N")" .
+echo '## Test' > notes.md
+(echo "Blimko $new"; shasum -a 256 *.nupkg notes.md) > "$work/sums"
+mv "$work/sums" checksums.txt
+ssh-keygen -q -t ecdsa -b 256 -N '' -f "$work/key"
+echo "release@blimko namespaces=\\"blimko-release\\" \$(cat "$work/key.pub")" > release-keys
+ssh-keygen -q -Y sign -f "$work/key" -n blimko-release checksums.txt
+echo '{"lookForUpdates":true,"notifications":false}' > ../settings.json
+F
+  ok 'publish a new version' sh "$work/publish.sh"
+  is() { grep -qx "$1" "$P/bin/version"; }
+
+  open -n -a "$app" --args --instance lt
+  ok 'the first start installs the bridge' within 30 asks "$SOCK"
+  ok "it is $old" is "$old"
+  ok 'the app starts at sign-in' grep -q "$app/Contents/MacOS/BlimkoApp" "$HOME/Library/LaunchAgents/io.github.dirnei.blimko-lt.app.plist"
+  sleep 1
+  printf 'update\n' | nc -U "$P/run/app.sock" # the user presses "Update now"
+  ok "the bridge is $new" within 90 is "$new"
+  ok 'it serves' within 10 asks "$SOCK"
+  ok 'the package is the new one' grep -qx "$new" "$app/Contents/MacOS/bin/version"
+  ok 'the new app runs' within 15 pgrep -f "$app/Contents/MacOS/BlimkoApp"
+  ok 'the settings were kept' grep '"notifications": *false' "$P/data/settings.json"
+  cat "$P/data/blimko.log"
+  ok 'uninstall names the package' sh -c "'$cli' uninstall --instance lt | grep '$app'"
+  ok 'nothing but the package is left' within 5 gone
+  rm -rf "$work"
+fi
 
 launchctl unsetenv GNUPGHOME
 gpgconf --kill gpg-agent

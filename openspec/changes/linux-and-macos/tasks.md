@@ -25,7 +25,7 @@
 
 - [x] 4.1 Write sockets, process information, YubiKey, launchd, environment and notifications, verified by compiling
 - [x] 4.2 Test the same steps as on Linux on a Mac, starting with the "mac" job of the test workflow and `tests/mac-test.sh` (needs a Mac)
-- [ ] 4.3 Add the app for macOS to the release workflow, checksums, release notes and README (after 4.2)
+- [ ] 4.3 Add the app for macOS to the release workflow, checksums, release notes and README, and test the first start and the update from a package, verified by a run on GitHub (needs a push)
 
 ## 5. Leftovers
 
