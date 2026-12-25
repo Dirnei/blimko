@@ -15,7 +15,7 @@
 
 ## 3. Setup
 
-- [ ] 3.1 (with the user) Package Blimko with Velopack and connect the install and uninstall hooks, and verify both on a clean Windows user account
+- [ ] 3.1 Package Blimko with Velopack and connect the install and uninstall hooks, and verify both on the fresh Windows machine of the release workflow (the user decided against a second account on this PC)
 - [x] 3.2 Ask the open setup questions at the first start and verify with an existing `SSH_AUTH_SOCK`
 - [x] 3.3 Verify silent setup, and the move from the version built from source without losing settings or history
 
