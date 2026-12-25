@@ -85,7 +85,7 @@ if (-not (Invoke-GitHub "git/ref/tags/$Tag")) {
     if ($isNew -and (git -C $PSScriptRoot status --porcelain)) { throw 'There are changes that are not committed.' }
     if (-not (Invoke-GitHub "git/commits/$commit")) { throw "Commit $commit is not on GitHub yet. Push it first." }
     Write-Host "`nCommit   $(git -C $PSScriptRoot log -1 --format='%H %ad %s' --date=short $commit)"
-    if ((Read-Host "Build it as $Tag? [y/n]") -ne 'y') { Write-Host 'Nothing was changed.'; return }
+    if ((Read-Host "Build it as ${Tag}? [y/n]") -ne 'y') { Write-Host 'Nothing was changed.'; return }
     if ($isNew) { git -C $PSScriptRoot -c tag.gpgsign=false tag $Tag $commit }
     git -C $PSScriptRoot push --quiet origin "refs/tags/$Tag"
     if ($LASTEXITCODE -ne 0) { throw "The tag $Tag could not be pushed." }

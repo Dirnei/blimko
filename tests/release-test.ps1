@@ -81,10 +81,10 @@ function op { if ("`$args" -eq 'read op://My vault/GitHub/token') { 'good-token'
         & $Break
         $sums = $gh.Files['checksums.txt']
         $ErrorActionPreference = 'Continue'
-        $out = powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$dir\git.ps1'; function Read-Host([string]`$Prompt, [switch]`$AsSecureString) { if (`$AsSecureString) { ConvertTo-SecureString '$Token' -AsPlainText -Force } else { '$Answer' } }; & '$dir\repo\release.ps1' v1.3.0 -Key '$dir\$Key' -Cosign '$dir\cosign.cmd' -Api '$($gh.Api)' -WaitSeconds 0" 2>&1 | Out-String
+        $out = powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$dir\git.ps1'; function Read-Host([string]`$Prompt, [switch]`$AsSecureString) { Write-Host `$Prompt; if (`$AsSecureString) { ConvertTo-SecureString '$Token' -AsPlainText -Force } else { '$Answer' } }; & '$dir\repo\release.ps1' v1.3.0 -Key '$dir\$Key' -Cosign '$dir\cosign.cmd' -Api '$($gh.Api)' -WaitSeconds 0" 2>&1 | Out-String
         $ErrorActionPreference = 'Stop'
         $flat = $out -replace '\s+', ' '
-        $ok = $flat.Contains($Expected) -and ($gh.Changes.Count -gt 0) -eq $Published -and (Test-Path "$dir\pushed") -eq $Pushed -and -not $gh.Leaked -and -not $flat.Contains('good-token')
+        $ok = $flat.Contains($Expected) -and ($gh.Changes.Count -gt 0) -eq $Published -and (Test-Path "$dir\pushed") -eq $Pushed -and (-not $Pushed -or $flat.Contains('Build it as v1.3.0? [y/n]')) -and -not $gh.Leaked -and -not $flat.Contains('good-token')
         if ($ok -and $Published) {
             [IO.File]::WriteAllBytes("$dir\sig", $gh.Signature); [IO.File]::WriteAllText("$dir\sums", $sums)
             cmd /d /c "`"$keygen`" -Y verify -f `"$dir\repo\release-keys`" -I release@blimko -n blimko-release -s `"$dir\sig`" < `"$dir\sums`"" | Out-Null

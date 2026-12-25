@@ -10,7 +10,7 @@
 
 - [x] 2.1 Add a workflow that builds and tests every push and pull request, and verify it fails with a failing test
 - [x] 2.2 Add version information from the tag to all programs and verify it in the file properties and `blimko --version`
-- [ ] 2.3 Add the release workflow up to the draft with checksums and source link, and verify it with a test tag
+- [x] 2.3 Add the release workflow up to the draft with checksums and source link, and verify it with a test tag
 - [x] 2.4 Write `release.ps1` and verify that it stops when a file does not match its checksum
 
 ## 3. Setup
