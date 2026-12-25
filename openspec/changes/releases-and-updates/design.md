@@ -41,11 +41,11 @@ Release notes are a signed file too. Blimko only reads files of the release and 
 Two public keys are built in, from the file `release-keys`: the daily one and a spare one kept offline, so a lost key does not end updates. The release keys are separate from the maintainer's login key. Alternatives: relying on the Windows signature was rejected, because SignPath's certificate is shared by many projects. Signing inside GitHub Actions was rejected, because a stolen account could then sign.
 
 ### Release steps
-1. A tag `v1.3.0` starts the workflow: test, build, package, checksums, draft release.
-2. The maintainer runs `release.ps1 v1.3.0`. It downloads the draft, shows commit and checksums, signs, uploads the signature and publishes after a confirmation.
+1. The maintainer runs `release.ps1 v1.3.0`. After a confirmation it creates and pushes the tag. The workflow then tests, builds, packages, writes the checksums and creates a draft release.
+2. The script waits for the workflow, compares the files of the draft with the checksums, shows commit and checksums, signs after a second confirmation, uploads the signature and publishes. It uses GitHub's API with a token that is entered each time and not stored. The GitHub CLI is not needed.
 3. The winget manifest is created and submitted by the maintainer.
 
-A stolen account could exchange the files of the draft before they are signed. The workflow therefore records where they were built (GitHub's artifact attestation), and `release.ps1` only signs files that come from the release workflow and from the commit that the tag has on the maintainer's PC.
+A stolen account could exchange the files of the draft before they are signed. The workflow therefore records where they were built (GitHub's artifact attestation), and `release.ps1` checks with Sigstore's `cosign`, pinned by its checksum, that the checksums come from the release workflow and from the commit that the tag has on the maintainer's PC.
 
 Workflow actions are pinned to commit IDs and get only the rights they need.
 

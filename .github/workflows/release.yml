@@ -57,8 +57,17 @@ jobs:
         shell: pwsh
         run: ./checksums.ps1 -Package publish/package -Version $env:GITHUB_REF_NAME.Substring(1) -Output release
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: proof
         with:
           subject-path: release/*
+      - name: Keep the proof
+        shell: pwsh
+        run: New-Item proof -ItemType Directory | Out-Null; Copy-Item '${{ steps.proof.outputs.bundle-path }}' proof/proof.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof
+          path: proof/proof.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -72,6 +81,10 @@ jobs:
     permissions:
       contents: write # to create the draft
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: proof
+          path: proof
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
@@ -88,4 +101,4 @@ jobs:
             printf '```\n'
           } > body.md
           case "$GITHUB_REF_NAME" in *-*) test=--prerelease ;; *) test= ;; esac
-          gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag $test --title "Blimko ${GITHUB_REF_NAME#v}" --notes-file body.md
+          gh release create "$GITHUB_REF_NAME" release/* proof/proof.json --draft --verify-tag $test --title "Blimko ${GITHUB_REF_NAME#v}" --notes-file body.md

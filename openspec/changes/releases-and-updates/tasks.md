@@ -4,7 +4,7 @@
 
 - [x] 1.1 (with the user) Settle the licence, add it and the third-party notices, and verify both are part of the published files
 - [x] 1.2 (with the user) Check the repository for private data, such as server names, key details and paths, before anything is pushed, and verify the user has seen the result
-- [ ] 1.3 (with the user) The user creates the public repository and both release keys; verify that a test file signed with each key passes the check
+- [x] 1.3 (with the user) The user creates the public repository and both release keys; verify that a test file signed with each key passes the check
 
 ## 2. Workflow
 

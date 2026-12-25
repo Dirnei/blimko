@@ -1,55 +1,119 @@
-# Runs release.ps1 against a pretended GitHub, a repository in a temporary folder and throwaway keys.
+# Runs release.ps1 with a pretended GitHub API and cosign, repositories in a temporary folder and throwaway keys.
+# Nothing is pushed.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $dir = (New-Item (Join-Path ([IO.Path]::GetTempPath()) "blimko-rt-$([guid]::NewGuid().ToString('N'))") -ItemType Directory).FullName
 $keygen = "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe"
 $failed = 0
+
+# Two addresses: the API, and the server with the files, which must not see the token.
+function New-Listener {
+    for ($i = 0; ; $i++) {
+        $l = New-Object Net.HttpListener; $port = Get-Random -Minimum 20000 -Maximum 60000
+        $l.Prefixes.Add("http://localhost:$port/")
+        try { $l.Start(); return $l } catch { if ($i -gt 20) { throw } }
+    }
+}
+$server = {
+    param($listener, $gh)
+    while ($listener.IsListening) {
+        try { $c = $listener.GetContext() } catch { return }
+        $path = $c.Request.Url.PathAndQuery -replace '^/repos/Dirnei/blimko/'; $method = $c.Request.HttpMethod; $auth = $c.Request.Headers['Authorization']
+        $body = New-Object IO.MemoryStream; $c.Request.InputStream.CopyTo($body)
+        $code = 200; $answer = '{}'
+        if ($path -like '/files/*') { if ($auth) { $gh.Leaked = $true }; $answer = $gh.Files[$path.Substring(7)] }
+        elseif ($auth -ne 'Bearer good-token') { $code = 401 }
+        elseif ($path -like 'git/ref/tags/*') { if (-not $gh.HasTag) { $code = 404 } }
+        elseif ($path -like 'git/commits/*') { if (-not $gh.HasCommit) { $code = 404 } }
+        elseif ($path -like 'actions/runs*') {
+            $status = if ($gh.Waits-- -gt 0) { 'in_progress' } else { 'completed' }
+            $answer = @{ workflow_runs = @(
+                @{ path = '.github/workflows/test.yml'; head_branch = 'main'; status = 'completed'; conclusion = 'failure' },
+                @{ path = '.github/workflows/release.yml'; head_branch = 'v1.3.0'; status = $status; conclusion = $gh.Conclusion; html_url = 'http://run' }) } | ConvertTo-Json -Depth 5
+        }
+        elseif ($path.StartsWith('releases?')) {
+            $assets = @($gh.Files.Keys | Sort-Object | ForEach-Object { @{ id = $_; name = $_; digest = $gh.Digests[$_] } })
+            $release = @{ id = 7; tag_name = 'v1.3.0'; draft = $gh.Draft; assets = $assets; upload_url = "$($gh.Api)/repos/Dirnei/blimko/upload{?name,label}" }
+            $answer = ConvertTo-Json @(@{ id = 6; tag_name = 'v1.2.0'; draft = $false; assets = @() }, $release) -Depth 5
+        }
+        elseif ($path -like 'releases/assets/*' -and $method -eq 'GET') { $code = 302; $c.Response.RedirectLocation = "$($gh.FileServer)/files/$($path.Substring(16))" }
+        else {
+            [void]$gh.Changes.Add("$method $path")
+            if ($path -like 'upload*') { $gh.Signature = $body.ToArray() }
+            if ($method -eq 'PATCH') { $gh.Patch = [Text.Encoding]::UTF8.GetString($body.ToArray()); $answer = '{"html_url":"http://published"}' }
+        }
+        $c.Response.StatusCode = $code; $c.Response.ContentType = 'application/json'
+        $bytes = [Text.Encoding]::UTF8.GetBytes("$answer"); $c.Response.OutputStream.Write($bytes, 0, $bytes.Length); $c.Response.Close()
+    }
+}
+$gh = [hashtable]::Synchronized(@{})
+$listeners = @((New-Listener), (New-Listener))
+$gh.Api, $gh.FileServer = $listeners | ForEach-Object { ([string]@($_.Prefixes)[0]).TrimEnd('/') }
+$shells = $listeners | ForEach-Object { $p = [PowerShell]::Create().AddScript($server).AddArgument($_).AddArgument($gh); [void]$p.BeginInvoke(); $p }
+
 try {
-    New-Item "$dir\repo", "$dir\online", "$dir\bin" -ItemType Directory | Out-Null
-    Copy-Item "$root\release.ps1" "$dir\repo"
+    New-Item "$dir\repo\docs\releases" -ItemType Directory | Out-Null
+    Copy-Item "$root\release.ps1" "$dir\repo"; 'notes' | Set-Content "$dir\repo\docs\releases\1.3.0.md"
     foreach ($k in 'key', 'wrong') { cmd /d /c "`"$keygen`" -q -t ecdsa -b 256 -N `"`" -f `"$dir\$k`"" }
     "release@blimko namespaces=`"blimko-release`" $(Get-Content "$dir\key.pub")" | Set-Content "$dir\repo\release-keys" -Encoding ascii
-    git -C "$dir\repo" init -q; git -C "$dir\repo" add .
+    git -C "$dir\repo" init -q; git -C "$dir\repo" config core.autocrlf false; git -C "$dir\repo" add .
     git -C "$dir\repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m 'Test commit'
-    git -C "$dir\repo" -c tag.gpgsign=false tag v1.3.0
+    $commit = git -C "$dir\repo" rev-parse HEAD
 
-    # The pretended GitHub CLI notes what changes something, and answers the rest.
-    @'
-param()
-$a = $args -join ' '
-if ($a -like 'release view*') { '{"isDraft":true,"name":"x"}' }
-elseif ($a -like 'release download*') { Copy-Item "$PSScriptRoot\..\online\*" $args[[array]::IndexOf($args, '--dir') + 1] }
-elseif ($a -like 'attestation verify*') { if (Test-Path "$PSScriptRoot\..\no-proof") { exit 1 } }
-else { Add-Content "$PSScriptRoot\..\changes" $a }
-exit 0
-'@ | Set-Content "$dir\bin\gh.ps1"
-    '@powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0gh.ps1" %*' | Set-Content "$dir\bin\gh.cmd" -Encoding ascii
-    $env:PATH = "$dir\bin;$env:PATH"
+    "@echo off`r`necho %*> `"$dir\asked`"`r`nif exist `"$dir\no-proof`" exit /b 1`r`nexit /b 0" | Set-Content "$dir\cosign.cmd" -Encoding ascii
+    @"
+function git {
+    if (`$args -contains 'push') { "`$args" | Set-Content '$dir\pushed'; `$global:LASTEXITCODE = 0 } else { git.exe @args }
+}
+"@ | Set-Content "$dir\git.ps1"
 
-    function Test-Release([string]$Name, [scriptblock]$Break, [string]$Expected, [string]$Answer = 'y', [string]$Key = 'key', [bool]$Published = $false) {
-        Remove-Item "$dir\online\*", "$dir\changes", "$dir\no-proof" -ErrorAction Ignore
-        [IO.File]::WriteAllText("$dir\online\Blimko-1.3.0-full.nupkg", 'package')
-        [IO.File]::WriteAllText("$dir\online\notes.md", 'notes')
-        $sums = Get-ChildItem "$dir\online" | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name }
-        [IO.File]::WriteAllText("$dir\online\checksums.txt", "Blimko 1.3.0`n" + ($sums -join "`n") + "`n")
+    # Published: signed and published. Pushed: the tag was created.
+    function Test-Release([string]$Name, [scriptblock]$Break, [string]$Expected, [string]$Answer = 'y', [string]$Key = 'key', [string]$Token = 'good-token', [switch]$Published, [switch]$Pushed) {
+        Remove-Item "$dir\pushed", "$dir\asked", "$dir\no-proof", "$dir\repo\new" -ErrorAction Ignore
+        git -C "$dir\repo" -c tag.gpgsign=false tag -f v1.3.0 | Out-Null
+        $gh.Files = @{ 'proof.json' = '{}'; 'notes.md' = 'notes'; 'Blimko-1.3.0-full.nupkg' = 'package' }
+        $gh.Digests = @{ 'notes.md' = 'sha256:' + 'b' * 64; 'Blimko-1.3.0-full.nupkg' = 'sha256:' + 'a' * 64 }
+        $gh.Files['checksums.txt'] = "Blimko 1.3.0`n$('a' * 64)  Blimko-1.3.0-full.nupkg`n$('b' * 64)  notes.md`n"
+        $gh.HasTag = $gh.HasCommit = $gh.Draft = $true; $gh.Waits = 0; $gh.Conclusion = 'success'
+        $gh.Changes = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList)); $gh.Leaked = $false; $gh.Patch = ''
         & $Break
+        $sums = $gh.Files['checksums.txt']
         $ErrorActionPreference = 'Continue'
-        $out = $Answer | powershell -NoProfile -ExecutionPolicy Bypass -Command "function Read-Host { '$Answer' }; & '$dir\repo\release.ps1' v1.3.0 -Key '$dir\$Key'" 2>&1 | Out-String
+        $out = powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$dir\git.ps1'; function Read-Host([string]`$Prompt, [switch]`$AsSecureString) { if (`$AsSecureString) { ConvertTo-SecureString '$Token' -AsPlainText -Force } else { '$Answer' } }; & '$dir\repo\release.ps1' v1.3.0 -Key '$dir\$Key' -Cosign '$dir\cosign.cmd' -Api '$($gh.Api)' -WaitSeconds 0" 2>&1 | Out-String
         $ErrorActionPreference = 'Stop'
         $flat = $out -replace '\s+', ' '
-        $ok = $flat.Contains($Expected) -and ((Test-Path "$dir\changes") -eq $Published)
+        $ok = $flat.Contains($Expected) -and ($gh.Changes.Count -gt 0) -eq $Published -and (Test-Path "$dir\pushed") -eq $Pushed -and -not $gh.Leaked -and -not $flat.Contains('good-token')
+        if ($ok -and $Published) {
+            [IO.File]::WriteAllBytes("$dir\sig", $gh.Signature); [IO.File]::WriteAllText("$dir\sums", $sums)
+            cmd /d /c "`"$keygen`" -Y verify -f `"$dir\repo\release-keys`" -I release@blimko -n blimko-release -s `"$dir\sig`" < `"$dir\sums`"" | Out-Null
+            $asked = Get-Content "$dir\asked"
+            $ok = $LASTEXITCODE -eq 0 -and $asked.Contains($commit) -and $asked.Contains('/release.yml@refs/tags/v1.3.0') -and
+                $gh.Changes[-1] -eq 'PATCH releases/7' -and $gh.Changes[-2] -eq 'POST upload?name=checksums.txt.sig' -and ($gh.Patch | ConvertFrom-Json).draft -eq $false
+        }
         Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $Name"
-        if (-not $ok) { $script:failed++; Write-Host $out }
+        if (-not $ok) { $script:failed++; Write-Host $out $gh.Changes }
     }
+    $new = { $gh.HasTag = $false; git -C "$dir\repo" tag -d v1.3.0 | Out-Null }
 
-    Test-Release 'Good release is signed and published' {} 'Published: https' -Published $true
-    Test-Release 'Changed file' { [IO.File]::WriteAllText("$dir\online\Blimko-1.3.0-full.nupkg", 'packagE') } 'does not match its checksum'
-    Test-Release 'Added file' { [IO.File]::WriteAllText("$dir\online\more.exe", 'x') } 'more.exe is not in checksums.txt'
-    Test-Release 'Missing file' { Remove-Item "$dir\online\notes.md" } 'Missing in the release: notes.md'
-    Test-Release 'Another version' { [IO.File]::WriteAllText("$dir\online\checksums.txt", "Blimko 1.2.0`n") } 'is for another version'
-    Test-Release 'Built somewhere else' { New-Item "$dir\no-proof" | Out-Null } 'was not built by the release workflow'
-    Test-Release 'Declined' {} 'Nothing was changed.' -Answer 'n'
+    Test-Release 'New release: tag, build, signature' { & $new; $gh.Waits = 3 } 'Published: http://published' -Published -Pushed
+    Test-Release 'Started again after the build' {} 'Published: http://published' -Published
+    Test-Release 'Started again after the upload' { $gh.Files['checksums.txt.sig'] = 'old' } 'Published: http://published' -Published
+    Test-Release 'No tag wanted' $new 'Nothing was changed.' -Answer 'n'
+    Test-Release 'Changes not committed' { & $new; 'x' | Set-Content "$dir\repo\new" } 'not committed'
+    Test-Release 'Commit not pushed' { & $new; $gh.HasCommit = $false } 'is not on GitHub yet'
+    Test-Release 'Wrong token' {} 'refuses the token' -Token 'bad-token'
+    Test-Release 'Build failed' { $gh.Conclusion = 'failure' } 'The build ended with: failure'
+    Test-Release 'Already published' { $gh.Draft = $false } 'is already published'
+    Test-Release 'Changed file' { $gh.Digests['notes.md'] = 'sha256:' + 'c' * 64 } 'notes.md does not match its checksum'
+    Test-Release 'Added file' { $gh.Files['more.exe'] = 'x' } 'more.exe is not in checksums.txt'
+    Test-Release 'Missing file' { $gh.Files.Remove('notes.md') } 'Missing in the release: notes.md'
+    Test-Release 'Another version' { $gh.Files['checksums.txt'] = "Blimko 1.2.0`n" } 'is for another version'
+    Test-Release 'Built somewhere else' { New-Item "$dir\no-proof" | Out-Null } 'was not made by the release workflow'
+    Test-Release 'Not signed' {} 'Nothing was changed.' -Answer 'n'
     Test-Release 'Key that is not built in' {} 'does not fit the keys' -Key 'wrong'
 }
-finally { Remove-Item $dir -Recurse -Force }
+finally {
+    $listeners | ForEach-Object { $_.Stop() }; $shells | ForEach-Object { $_.Dispose() }
+    Remove-Item $dir -Recurse -Force
+}
 if ($failed) { throw "$failed failed" }
