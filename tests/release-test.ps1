@@ -67,21 +67,21 @@ function git {
 }
 function op { if ("`$args" -eq 'read op://My vault/GitHub/token') { 'good-token'; `$global:LASTEXITCODE = 0 } else { `$global:LASTEXITCODE = 1 } }
 "@ | Set-Content "$dir\git.ps1"
-    $env:BLIMKO_RELEASE_TOKEN = ''
 
     # Published: signed and published. Pushed: the tag was created.
     function Test-Release([string]$Name, [scriptblock]$Break, [string]$Expected, [string]$Answer = 'y', [string]$Key = 'key', [string]$Token = 'good-token', [string]$Reference, [switch]$Published, [switch]$Pushed) {
-        Remove-Item "$dir\pushed", "$dir\asked", "$dir\no-proof", "$dir\repo\new" -ErrorAction Ignore
+        Remove-Item "$dir\pushed", "$dir\asked", "$dir\no-proof", "$dir\repo\new", "$dir\repo\.env" -ErrorAction Ignore
         git -C "$dir\repo" -c tag.gpgsign=false tag -f v1.3.0 | Out-Null
         $gh.Files = @{ 'proof.json' = '{}'; 'notes.md' = 'notes'; 'Blimko-1.3.0-full.nupkg' = 'package' }
         $gh.Digests = @{ 'notes.md' = 'sha256:' + 'b' * 64; 'Blimko-1.3.0-full.nupkg' = 'sha256:' + 'a' * 64 }
         $gh.Files['checksums.txt'] = "Blimko 1.3.0`n$('a' * 64)  Blimko-1.3.0-full.nupkg`n$('b' * 64)  notes.md`n"
         $gh.HasTag = $gh.HasCommit = $gh.Draft = $true; $gh.Waits = 0; $gh.Conclusion = 'success'
         $gh.Changes = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList)); $gh.Leaked = $false; $gh.Patch = ''
+        if ($Reference) { "# for release.ps1`r`nBLIMKO_RELEASE_TOKEN=$Reference" | Set-Content "$dir\repo\.env" }
         & $Break
         $sums = $gh.Files['checksums.txt']
         $ErrorActionPreference = 'Continue'
-        $out = powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$dir\git.ps1'; function Read-Host([string]`$Prompt, [switch]`$AsSecureString) { if (`$AsSecureString) { ConvertTo-SecureString '$Token' -AsPlainText -Force } else { '$Answer' } }; & '$dir\repo\release.ps1' v1.3.0 -Key '$dir\$Key' -TokenReference '$Reference' -Cosign '$dir\cosign.cmd' -Api '$($gh.Api)' -WaitSeconds 0" 2>&1 | Out-String
+        $out = powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$dir\git.ps1'; function Read-Host([string]`$Prompt, [switch]`$AsSecureString) { if (`$AsSecureString) { ConvertTo-SecureString '$Token' -AsPlainText -Force } else { '$Answer' } }; & '$dir\repo\release.ps1' v1.3.0 -Key '$dir\$Key' -Cosign '$dir\cosign.cmd' -Api '$($gh.Api)' -WaitSeconds 0" 2>&1 | Out-String
         $ErrorActionPreference = 'Stop'
         $flat = $out -replace '\s+', ' '
         $ok = $flat.Contains($Expected) -and ($gh.Changes.Count -gt 0) -eq $Published -and (Test-Path "$dir\pushed") -eq $Pushed -and -not $gh.Leaked -and -not $flat.Contains('good-token')
@@ -104,7 +104,7 @@ function op { if ("`$args" -eq 'read op://My vault/GitHub/token') { 'good-token'
     Test-Release 'Changes not committed' { & $new; 'x' | Set-Content "$dir\repo\new" } 'not committed'
     Test-Release 'Commit not pushed' { & $new; $gh.HasCommit = $false } 'is not on GitHub yet'
     Test-Release 'Wrong token' {} 'refuses the token' -Token 'bad-token'
-    Test-Release 'Token from 1Password' {} 'Published: http://published' -Token 'bad-token' -Reference 'op://My vault/GitHub/token' -Published
+    Test-Release 'Token from 1Password' {} 'Published: http://published' -Token 'bad-token' -Reference '"op://My vault/GitHub/token"' -Published
     Test-Release '1Password refuses' {} '1Password did not give the token' -Reference 'op://My vault/GitHub/other'
     Test-Release 'Token instead of a reference' {} 'must be a 1Password reference' -Reference 'github_pat_x'
     Test-Release 'Build failed' { $gh.Conclusion = 'failure' } 'The build ended with: failure'

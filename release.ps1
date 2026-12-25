@@ -1,11 +1,10 @@
 # Makes a release:   .\release.ps1 v1.3.0
 # Pushes the tag, waits for the draft that the workflow builds, checks it, signs it and publishes it. It can be stopped
 # and started again at any time. Needs the release key and a token for this repository with "Contents: read and write".
-# The token is asked for, or comes from 1Password when BLIMKO_RELEASE_TOKEN has its secret reference (op://...).
+# The token is asked for, or comes from 1Password when .env has a line BLIMKO_RELEASE_TOKEN=op://... with its secret reference.
 param(
     [Parameter(Mandatory)][string]$Tag,
     [string]$Key = "$env:USERPROFILE\.ssh\blimko-release",
-    [string]$TokenReference = $env:BLIMKO_RELEASE_TOKEN,
     [string]$Cosign, [string]$Api = 'https://api.github.com', [int]$WaitSeconds = 20) # the last three are for the test
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -67,9 +66,12 @@ if (-not (Test-Path $Key)) { throw "The release key is missing: $Key" }
 $notes = "docs/releases/$($version -replace '-.*').md"
 if (-not (Test-Path "$PSScriptRoot\$notes")) { throw "The release notes are missing: $notes" }
 
-if ($TokenReference) {
-    if ($TokenReference -notlike 'op://*') { throw 'BLIMKO_RELEASE_TOKEN must be a 1Password reference (op://...), not the token itself.' }
-    $token = op read $TokenReference
+$tokenReference = if (Test-Path "$PSScriptRoot\.env") {
+    Get-Content "$PSScriptRoot\.env" | Where-Object { $_ -match '^\s*BLIMKO_RELEASE_TOKEN\s*=\s*(.+?)\s*$' } | ForEach-Object { $Matches[1].Trim('"', "'") } | Select-Object -Last 1
+}
+if ($tokenReference) {
+    if ($tokenReference -notlike 'op://*') { throw 'BLIMKO_RELEASE_TOKEN must be a 1Password reference (op://...), not the token itself.' }
+    $token = op read $tokenReference
     if ($LASTEXITCODE -ne 0 -or -not $token) { throw '1Password did not give the token.' }
 }
 else { $token = (New-Object Net.NetworkCredential '', (Read-Host 'GitHub token' -AsSecureString)).Password }
