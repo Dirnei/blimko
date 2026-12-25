@@ -441,6 +441,13 @@ public sealed partial class WindowTests : IDisposable
         tray.Open += () => opened++;
         tray.Menu.Single(i => i.Text == "Open Blimko").Click?.Invoke();
         Assert.Equal(1, opened);
-        Assert.Equal(5, Enum.GetValues<Mood>().Select(Blimko.Desktop.Tray.FileName).Distinct().Count());
+        Assert.Equal(5, Enum.GetValues<Mood>().Select(m => Blimko.Desktop.Tray.FileName(m)).Distinct().Count());
     });
+
+    [Fact]
+    public void Every_mood_has_an_icon_for_the_mac_menu_bar()
+    {
+        foreach (var mood in Enum.GetValues<Mood>())
+            Assert.NotNull(typeof(Blimko.Desktop.Tray).Assembly.GetManifestResourceStream(Blimko.Desktop.Tray.FileName(mood, mac: true)));
+    }
 }

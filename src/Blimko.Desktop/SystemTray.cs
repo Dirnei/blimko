@@ -8,7 +8,7 @@ namespace Blimko.Desktop;
 /// <summary>The tray icon for Linux and macOS. Some desktops, such as GNOME, show none. Then the window opens when Blimko is started again.</summary>
 internal sealed class SystemTray : Tray
 {
-    private readonly Dictionary<Mood, WindowIcon> _faces = Enum.GetValues<Mood>().ToDictionary(m => m, m => new WindowIcon(typeof(SystemTray).Assembly.GetManifestResourceStream(FileName(m))!));
+    private readonly Dictionary<Mood, WindowIcon> _faces = Enum.GetValues<Mood>().ToDictionary(m => m, m => new WindowIcon(typeof(SystemTray).Assembly.GetManifestResourceStream(FileName(m, OperatingSystem.IsMacOS()))!));
     private readonly Avalonia.Controls.TrayIcon _icon = new();
     // macOS binds the icon to its first menu for good, so this one stays and only its items change.
     private readonly NativeMenu _menu = new();
@@ -18,6 +18,8 @@ internal sealed class SystemTray : Tray
     {
         _icon.Clicked += (_, _) => Clicked();
         _icon.Menu = _menu;
+        // Like the menu, this is read only once, when the icon joins the application.
+        if (OperatingSystem.IsMacOS()) MacOSProperties.SetIsTemplateIcon(_icon, true);
         // The system only shows an icon that belongs to the application.
         var icons = Avalonia.Controls.TrayIcon.GetIcons(Application.Current!);
         if (icons is null) Avalonia.Controls.TrayIcon.SetIcons(Application.Current!, new TrayIcons { _icon });

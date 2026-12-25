@@ -20,6 +20,11 @@ foreach (var mood in new[] { "ready", "touch", "missing", "asleep", "update" })
     var images = small.Select(s => Render(Path.Combine(logos, $"tray-{mood}.svg"), s)).ToArray();
     Save(Path.Combine(target, $"tray-{mood}.ico"), images);
     preview.Add((mood, images));
+
+    // The macOS menu bar recolors a template icon itself, so these are black and transparency only.
+    var mac = small.Select(s => Render(Path.Combine(logos, $"tray-{mood}-mac.svg"), s)).ToArray();
+    Save(Path.Combine(target, $"tray-{mood}-mac.ico"), mac);
+    preview.Add((mood + "-mac", mac));
 }
 Save(Path.Combine(target, "blimko.ico"), [.. small.Append(256).Select(s => Render(Path.Combine(logos, s < 40 ? "tray-ready.svg" : "blimko-icon.svg"), s))]);
 

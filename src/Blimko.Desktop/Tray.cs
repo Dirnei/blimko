@@ -12,10 +12,11 @@ internal abstract class Tray : IDisposable
 
     protected StatusView? View { get; private set; }
 
-    internal static string FileName(Mood mood) => mood switch
+    /// <param name="mac">The macOS menu bar wants a template image: black and transparency only.</param>
+    internal static string FileName(Mood mood, bool mac = false) => mood switch
     {
-        Mood.Waiting => "tray-touch.ico", Mood.Asleep => "tray-asleep.ico", Mood.Missing => "tray-missing.ico", Mood.Curious => "tray-update.ico", _ => "tray-ready.ico",
-    };
+        Mood.Waiting => "tray-touch", Mood.Asleep => "tray-asleep", Mood.Missing => "tray-missing", Mood.Curious => "tray-update", _ => "tray-ready",
+    } + (mac ? "-mac.ico" : ".ico");
 
     internal TrayItem[] Menu =>
     [
