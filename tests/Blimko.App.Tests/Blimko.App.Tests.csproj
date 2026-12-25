@@ -6,6 +6,8 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- Many tests block a thread. With few processors, as on GitHub, others would wait too long for a free one. -->
+    <ThreadPoolMinThreads>32</ThreadPoolMinThreads>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

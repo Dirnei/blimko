@@ -56,7 +56,7 @@ public sealed class SettingsTests : IDisposable
     {
         new Settings { PreviousAuthSock = "old" }.Save(_instance);
         var file = new FileStream(_instance.SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        _ = Task.Delay(200).ContinueWith(_ => file.Dispose());
+        new Thread(() => { Thread.Sleep(200); file.Dispose(); }).Start(); // its own thread, because the pool may be busy
         Assert.Equal("old", Settings.Update(_instance, s => s with { Notifications = false }).PreviousAuthSock);
     }
 
