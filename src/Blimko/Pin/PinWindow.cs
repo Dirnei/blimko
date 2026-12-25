@@ -384,7 +384,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
     }
 
     /// <summary>Takes the smallest picture that is large enough.</summary>
-    private static nint LoadIcon(byte[] file, int size)
+    internal static nint LoadIcon(byte[] file, int size)
     {
         int best = -1, bestWidth = 0;
         for (var i = 0; i < BitConverter.ToInt16(file, 4); i++)

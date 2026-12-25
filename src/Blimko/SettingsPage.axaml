@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:b="using:Blimko"
+             x:Class="Blimko.SettingsPage" x:DataType="b:SettingsModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Row" x:DataType="b:Switch">
+      <Border Classes="row">
+        <DockPanel>
+          <CheckBox DockPanel.Dock="Right" IsChecked="{Binding On}" IsEnabled="{Binding Idle}" Margin="14,0,4,0" VerticalAlignment="Center"
+                    AutomationProperties.Name="{Binding FullName}" AutomationProperties.HelpText="{Binding Detail}" />
+          <b:IconView Icon="{Binding Icon}" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" Classes="strong" />
+            <TextBlock Text="{Binding Detail}" Classes="small" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer>
+    <StackPanel Margin="22,12">
+      <ItemsControl ItemsSource="{Binding WindowsSwitches}" ItemTemplate="{StaticResource Row}" />
+      <Border Classes="row">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Look now" Command="{Binding Update.LookNow}" IsEnabled="{Binding Update.Idle}" Margin="14,0,4,0" AutomationProperties.Name="Look for updates now" />
+          <StackPanel VerticalAlignment="Center" Margin="42,0,0,0">
+            <TextBlock Text="{Binding Update.InstalledText}" Classes="strong" />
+            <TextBlock Text="{Binding Update.Message}" Classes="small" AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+      <StackPanel IsVisible="{Binding HasWsl}">
+        <TextBlock Text="Linux systems (WSL)" Classes="heading" />
+        <ItemsControl ItemsSource="{Binding WslSwitches}" ItemTemplate="{StaticResource Row}" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

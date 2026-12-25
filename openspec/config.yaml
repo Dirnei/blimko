@@ -14,7 +14,7 @@ context: |
   - Updates are installed only after the user agrees.
 
   Technical constraints:
-  - .NET 10. Bridge, command line and WSL helper are compiled natively. The app uses WPF.
+  - .NET 10. All programs are compiled natively. The app uses Avalonia, and only the app contains it.
   - The bridge must run in the user's desktop session. A Windows service cannot reach gpg-agent.
   - Programs that must survive an app update live outside the Velopack folder.
   - Must work with GnuPG 2.2 and with current versions.

@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:b="using:Blimko" xmlns:d="using:Blimko.Desktop"
+        xmlns:a="using:Blimko.Activity" xmlns:c="using:Blimko.Checks" xmlns:u="using:Blimko.Updates"
+        x:Class="Blimko.Desktop.MainWindow" x:DataType="d:MainModel" Title="Blimko" Width="660" Height="620" MinWidth="440" MinHeight="420"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Win}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI, $Default" FontSize="15">
+  <TabControl SelectedIndex="{Binding Page}">
+    <TabControl.Template>
+      <ControlTemplate>
+        <DockPanel>
+          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="14,4,14,0">
+            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+          </Border>
+          <ContentPresenter Name="PART_SelectedContentHost" Content="{TemplateBinding SelectedContent}" ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+        </DockPanel>
+      </ControlTemplate>
+    </TabControl.Template>
+    <TabItem Name="StatusTab" Header="Status">
+      <Panel>
+        <Panel IsVisible="{Binding ShowUpdate}"><u:UpdatePage DataContext="{Binding Update}" /></Panel>
+        <Panel IsVisible="{Binding ShowStatus}"><c:StatusPage DataContext="{Binding Status}" /></Panel>
+      </Panel>
+    </TabItem>
+    <TabItem Header="Activity"><a:ActivityPage DataContext="{Binding Activity}" /></TabItem>
+    <TabItem Header="Settings"><b:SettingsPage DataContext="{Binding Settings}" /></TabItem>
+  </TabControl>
+</Window>

@@ -1,16 +1,18 @@
-using System.IO;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using Blimko.App;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Blimko;
 
 // Turns the SVG files in assets/logo into the icons of the app. Run it after changing one of them:
-//   dotnet run --project tools/MakeIcons -- assets/logo src/Blimko.App/Icons [preview.png]
+//   dotnet run --project tools/MakeIcons -- assets/logo src/Blimko.Desktop/Icons [preview.png]
 
-#pragma warning disable
+AppBuilder.Configure<Application>().UseSkia().UseHarfBuzz().UseHeadless(new() { UseHeadlessDrawing = false }).SetupWithoutStarting();
 string logos = args[0], target = args[1];
 int[] small = [16, 20, 24, 32, 40, 48];
-var preview = new List<(string Name, BitmapSource[] Images)>();
+var preview = new List<(string Name, RenderTargetBitmap[] Images)>();
 
 foreach (var mood in new[] { "ready", "touch", "missing", "asleep", "update" })
 {
@@ -26,36 +28,30 @@ Save(Path.Combine(target, "pin-face.ico"), [.. new[] { 76, 95, 114, 133, 152, 19
 
 if (args.Length > 2) Preview(args[2]);
 
-static BitmapSource Render(string svg, int size, bool tile = false)
+static RenderTargetBitmap Render(string svg, int size, bool tile = false)
 {
     var (drawing, box) = SvgDrawing.Read(File.ReadAllText(svg));
-    var visual = new DrawingVisual();
-    using (var dc = visual.RenderOpen())
+    var bitmap = new RenderTargetBitmap(new PixelSize(size, size));
+    using var dc = bitmap.CreateDrawingContext();
+    var place = Matrix.CreateTranslation(-box.X, -box.Y) * Matrix.CreateScale(size / box.Width, size / box.Height);
+    if (tile)
     {
-        if (tile)
-        {
-            dc.PushTransform(new ScaleTransform(size / 76.0, size / 76.0));
-            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(0xff, 0xd2, 0x3f)), null, new(0, 0, 76, 76), 16, 16);
-            dc.PushTransform(new MatrixTransform(60 / 76.0, 0, 0, 60 / 76.0, 8, 8));
-            dc.PushTransform(new ScaleTransform(76.0 / size, 76.0 / size));
-        }
-        dc.PushTransform(new MatrixTransform(size / box.Width, 0, 0, size / box.Height, -box.X * size / box.Width, -box.Y * size / box.Height));
-        dc.DrawDrawing(drawing);
+        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0xff, 0xd2, 0x3f)), null, new RoundedRect(new(0, 0, size, size), 16 * size / 76.0));
+        place = place * Matrix.CreateScale(60 / 76.0, 60 / 76.0) * Matrix.CreateTranslation(8 * size / 76.0, 8 * size / 76.0);
     }
-    var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
-    bitmap.Render(visual);
-    return new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+    using (dc.PushTransform(place)) drawing.Draw(dc);
+    return bitmap;
 }
 
-static void Save(string file, BitmapSource[] images)
+static void Save(string file, RenderTargetBitmap[] images)
 {
     using var w = new BinaryWriter(File.Create(file));
-    var data = images.Select(i => i.PixelWidth > 48 ? Png(i) : Dib(i)).ToArray();
+    var data = images.Select(i => i.PixelSize.Width > 48 ? Png(i) : Dib(i)).ToArray();
     w.Write((short)0); w.Write((short)1); w.Write((short)images.Length);
     var offset = 6 + 16 * images.Length;
     for (var i = 0; i < images.Length; i++)
     {
-        var size = (byte)images[i].PixelWidth; // 256 becomes 0, as the format wants it
+        var size = (byte)images[i].PixelSize.Width; // 256 becomes 0, as the format wants it
         w.Write(size); w.Write(size); w.Write((short)0); w.Write((short)1); w.Write((short)32);
         w.Write(data[i].Length); w.Write(offset);
         offset += data[i].Length;
@@ -63,19 +59,24 @@ static void Save(string file, BitmapSource[] images)
     foreach (var d in data) w.Write(d);
 }
 
-static byte[] Png(BitmapSource image)
+static byte[] Png(Bitmap image)
 {
-    var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } };
     using var m = new MemoryStream();
-    encoder.Save(m);
+    image.Save(m, PngBitmapEncoderOptions.Default);
     return m.ToArray();
 }
 
-static byte[] Dib(BitmapSource image)
+static unsafe byte[] Dib(RenderTargetBitmap image)
 {
-    var size = image.PixelWidth;
+    var size = image.PixelSize.Width;
     var pixels = new byte[size * size * 4];
-    image.CopyPixels(pixels, size * 4, 0);
+    fixed (byte* p = pixels) image.CopyPixels(new PixelRect(image.PixelSize), (nint)p, pixels.Length, size * 4);
+    // Avalonia stores colours multiplied with their transparency, icons do not.
+    for (var i = 0; i < pixels.Length; i += 4)
+        if (pixels[i + 3] is var a and > 0 and < 255)
+            for (var c = 0; c < 3; c++) pixels[i + c] = (byte)Math.Min(255, (pixels[i + c] * 255 + a / 2) / a);
+    if (image.Format == PixelFormat.Rgba8888)
+        for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
     using var m = new MemoryStream();
     using var w = new BinaryWriter(m);
     w.Write(40); w.Write(size); w.Write(size * 2); w.Write((short)1); w.Write((short)32);
@@ -88,23 +89,21 @@ static byte[] Dib(BitmapSource image)
 
 void Preview(string file)
 {
-    var visual = new DrawingVisual();
-    using (var dc = visual.RenderOpen())
+    var b = new RenderTargetBitmap(new PixelSize(1280, 140 * preview.Count));
+    using (var dc = b.CreateDrawingContext())
+    using (dc.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
         for (var row = 0; row < preview.Count; row++)
             for (var dark = 0; dark < 2; dark++)
             {
                 var x = dark * 640.0;
-                dc.DrawRectangle(new SolidColorBrush(dark == 1 ? Color.FromRgb(0x1c, 0x1c, 0x1c) : Color.FromRgb(0xee, 0xee, 0xee)), null, new(x, row * 140, 640, 140));
+                dc.DrawRectangle(new SolidColorBrush(dark == 1 ? Color.FromRgb(0x1c, 0x1c, 0x1c) : Color.FromRgb(0xee, 0xee, 0xee)), null, new Rect(x, row * 140, 640, 140));
                 foreach (var image in preview[row].Images.Take(4))
                 {
-                    var s = image.PixelWidth * 4;
-                    dc.DrawImage(image, new(x + 10, row * 140 + 5, s, s));
-                    dc.DrawImage(image, new(x + 10 + s + 4, row * 140 + 5, image.PixelWidth, image.PixelWidth));
-                    x += s + 50;
+                    var size = image.PixelSize.Width;
+                    dc.DrawImage(image, new Rect(x + 10, row * 140 + 5, size * 4, size * 4));
+                    dc.DrawImage(image, new Rect(x + 14 + size * 4, row * 140 + 5, size, size));
+                    x += size * 4 + 50;
                 }
             }
-    RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
-    var b = new RenderTargetBitmap(1280, 140 * preview.Count, 96, 96, PixelFormats.Pbgra32);
-    b.Render(visual);
     File.WriteAllBytes(file, Png(b));
 }

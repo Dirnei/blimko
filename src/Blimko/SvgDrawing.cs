@@ -1,9 +1,10 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Media;
 using System.Xml.Linq;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 
-namespace Blimko.App;
+namespace Blimko;
 
 /// <summary>Draws the simple SVG files in assets/logo: rect, circle, ellipse, path and groups that pass on their style.</summary>
 public static class SvgDrawing
@@ -15,9 +16,8 @@ public static class SvgDrawing
         var box = new Rect(v[0], v[1], v[2], v[3]);
         var group = new DrawingGroup();
         // Keeps the size the same for all faces, whatever they contain.
-        group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(box)));
+        group.Children.Add(new GeometryDrawing { Brush = Brushes.Transparent, Geometry = new RectangleGeometry(box) });
         Add(group, root, new());
-        group.Freeze();
         return (group, box);
     }
 
@@ -33,27 +33,29 @@ public static class SvgDrawing
                 Attribute("stroke-width") is { } w ? Number(w) : inherited.Width, Attribute("stroke-linecap") is { } c ? c == "round" : inherited.Round);
             if (Attribute("transform") is { } t && !t.StartsWith("rotate(0 ")) throw new NotSupportedException("transform " + t);
 
+            Rect Around(double rx, double ry) => new(N("cx") - rx, N("cy") - ry, 2 * rx, 2 * ry);
             Geometry? shape = e.Name.LocalName switch
             {
-                "rect" => new RectangleGeometry(new(N("x"), N("y"), N("width"), N("height")), N("rx"), N("rx")),
-                "circle" => new EllipseGeometry(new(N("cx"), N("cy")), N("r"), N("r")),
-                "ellipse" => new EllipseGeometry(new(N("cx"), N("cy")), N("rx"), N("ry")),
+                "rect" => new RectangleGeometry(new(N("x"), N("y"), N("width"), N("height"))) { RadiusX = N("rx"), RadiusY = N("rx") },
+                "circle" => new EllipseGeometry(Around(N("r"), N("r"))),
+                "ellipse" => new EllipseGeometry(Around(N("rx"), N("ry"))),
                 "path" => Geometry.Parse(Attribute("d")!),
                 "g" => null,
                 _ => throw new NotSupportedException(e.Name.LocalName),
             };
             if (shape is null) { Add(group, e, style); continue; }
 
-            var pen = style.Stroke is null or "none" ? null : Pen(Brush(style.Stroke), style.Width, style.Round);
-            var fill = style.Fill is null or "none" ? null : Brush(style.Fill);
-            group.Children.Add(new GeometryDrawing(fill, pen, shape));
+            group.Children.Add(new GeometryDrawing
+            {
+                Geometry = shape,
+                Brush = style.Fill is null or "none" ? null : Brush(style.Fill),
+                Pen = style.Stroke is null or "none" ? null : style.Round
+                    ? new ImmutablePen(Brush(style.Stroke), style.Width, null, PenLineCap.Round, PenLineJoin.Round)
+                    : new ImmutablePen(Brush(style.Stroke), style.Width, null, PenLineCap.Flat, PenLineJoin.Miter, 4),
+            });
         }
     }
 
-    private static Pen Pen(Brush brush, double width, bool round) => round
-        ? new(brush, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }
-        : new(brush, width) { MiterLimit = 4 };
-
-    private static SolidColorBrush Brush(string color) => new((Color)ColorConverter.ConvertFromString(color));
+    private static ImmutableSolidColorBrush Brush(string color) => new(Color.Parse(color));
     private static double Number(string s) => double.Parse(s, CultureInfo.InvariantCulture);
 }

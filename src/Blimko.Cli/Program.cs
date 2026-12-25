@@ -3,6 +3,7 @@ using System.Text;
 using Blimko.Checks;
 using Blimko.Install;
 using Blimko.Link;
+using Blimko.Pin;
 using Blimko.Ssh;
 using Blimko.Wsl;
 using Blimko;
@@ -19,8 +20,14 @@ const string Usage = """
       blimko doctor      Look for problems and say how to fix them
     """;
 
-// The helper inside a WSL system is this program under another name.
-if (Path.GetFileName(Environment.ProcessPath) == "blimko-wsl") return WslHelper.Run(args);
+// One program in several roles, each a process of its own. The file name decides, because gpg-agent starts its PIN program
+// without arguments.
+switch (Path.GetFileNameWithoutExtension(Environment.ProcessPath)!.ToLowerInvariant())
+{
+    case "blimko-wsl": return WslHelper.Run(args);
+    case "blimko-bridge": return await BridgeProgram.RunAsync(args);
+    case "blimko-pin": return PinProgram.Run(args, Picture);
+}
 
 try
 {
@@ -44,6 +51,14 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Arg
 {
     Console.Error.WriteLine(e.Message);
     return 1;
+}
+
+static byte[] Picture(string name)
+{
+    using var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
+    var bytes = new byte[s.Length];
+    s.ReadExactly(bytes);
+    return bytes;
 }
 
 static int Say(string text, int code)

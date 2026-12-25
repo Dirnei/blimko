@@ -1,19 +1,25 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Media;
 
-namespace Blimko.App;
+namespace Blimko.Updates;
 
 /// <summary>
 /// Shows release notes. It knows headings, lists and bold text. Everything else, such as HTML, pictures and links,
 /// stays the text it is, so notes can neither run nor load anything.
 /// </summary>
-internal sealed class NotesView : StackPanel
+public sealed class NotesView : StackPanel
 {
-    public static readonly DependencyProperty NotesProperty = DependencyProperty.Register(nameof(Notes), typeof(string), typeof(NotesView),
-        new PropertyMetadata("", (d, e) => ((NotesView)d).Fill((string)e.NewValue)));
+    public static readonly StyledProperty<string> NotesProperty = AvaloniaProperty.Register<NotesView, string>(nameof(Notes), "");
 
-    public string Notes { get => (string)GetValue(NotesProperty); set => SetValue(NotesProperty, value); }
+    public string Notes { get => GetValue(NotesProperty); set => SetValue(NotesProperty, value); }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == NotesProperty) Fill(Notes ?? "");
+    }
 
     private void Fill(string notes)
     {
@@ -23,13 +29,12 @@ internal sealed class NotesView : StackPanel
             var heading = raw.StartsWith('#');
             var item = raw.StartsWith("- ") || raw.StartsWith("* ");
             var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new(item ? 14 : 0, heading ? 8 : 2, 0, 2) };
-            text.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
-            if (heading) text.FontWeight = FontWeights.SemiBold;
-            if (item) text.Inlines.Add(new Run("•  "));
+            if (heading) text.FontWeight = FontWeight.SemiBold;
+            if (item) text.Inlines!.Add(new Run("•  "));
             var bold = false;
             foreach (var part in (heading ? raw.TrimStart('#').Trim() : item ? raw[2..].Trim() : raw).Split("**"))
             {
-                if (part != "") text.Inlines.Add(new Run(part) { FontWeight = bold || heading ? FontWeights.SemiBold : FontWeights.Normal });
+                if (part != "") text.Inlines!.Add(new Run(part) { FontWeight = bold || heading ? FontWeight.SemiBold : FontWeight.Normal });
                 bold = !bold;
             }
             Children.Add(text);

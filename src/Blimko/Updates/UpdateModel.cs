@@ -1,12 +1,10 @@
-using Blimko.Updates;
-
-namespace Blimko.App;
+namespace Blimko.Updates;
 
 /// <summary>A new version as the window shows it. Its signature was already checked.</summary>
-internal sealed record Offer(Version Version, string Notes, string Changes);
+public sealed record Offer(Version Version, string Notes, string Changes);
 
 /// <summary>Finds, downloads and installs updates. Behind an interface for the tests.</summary>
-internal interface IUpdates
+public interface IUpdates
 {
     /// <summary>Null when there is nothing newer.</summary>
     Task<Offer?> LookAsync();
@@ -16,7 +14,7 @@ internal interface IUpdates
 }
 
 /// <summary>The update page and the daily check.</summary>
-internal sealed class UpdateModel : Observable
+public sealed class UpdateModel : Observable
 {
     private readonly IUpdates _updates;
     private readonly TimeProvider _time;
@@ -41,7 +39,8 @@ internal sealed class UpdateModel : Observable
     public Command OpenChanges { get; }
     public Command Later { get; }
 
-    public static string Installed => Log.Version;
+    public string Installed => Log.Version;
+    public string InstalledText => "Version " + Log.Version;
     public Offer? Offer
     {
         get => _offer;

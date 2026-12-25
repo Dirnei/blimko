@@ -1,0 +1,129 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:b="using:Blimko">
+  <Styles.Resources>
+    <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+      <Setter Property="Background" Value="{DynamicResource Soft}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,10,8" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="17,0" BorderThickness="1" BorderBrush="{DynamicResource ButtonLine}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover"><Setter Property="Opacity" Value="0.85" /></Style>
+      <Style Selector="^:pressed"><Setter Property="Opacity" Value="0.7" /></Style>
+      <Style Selector="^.primary">
+        <Setter Property="Background" Value="{DynamicResource Go}" />
+        <Setter Property="Foreground" Value="{DynamicResource GoInk}" />
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type CheckBox}" TargetType="CheckBox">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel Width="50" Height="26" Background="Transparent">
+            <Border Name="Track" CornerRadius="13" Background="{DynamicResource Mute}" />
+            <Ellipse Name="Knob" Width="18" Height="18" HorizontalAlignment="Left" Margin="4,0" Fill="{DynamicResource Win}" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:checked /template/ Border#Track"><Setter Property="Background" Value="{DynamicResource Go}" /></Style>
+      <Style Selector="^:checked /template/ Ellipse#Knob"><Setter Property="HorizontalAlignment" Value="Right" /></Style>
+      <Style Selector="^:disabled /template/ Border#Track"><Setter Property="Opacity" Value="0.45" /></Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type TabItem}" TargetType="TabItem">
+      <Setter Property="Foreground" Value="{DynamicResource Mute}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="B" Background="Transparent" BorderThickness="0,0,0,3" BorderBrush="Transparent" Padding="14,10,14,8" Margin="0,0,4,0">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Style>
+      <Style Selector="^:selected">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Style Selector="^ /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource Go}" /></Style>
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
+      <Setter Property="Margin" Value="0,0,22,0" /> <!-- the scroll bar's own space -->
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter Name="PART_ContentPresenter" Background="Transparent" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Styles.Resources>
+
+  <Style Selector="Button, CheckBox, TabItem, ListBoxItem">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border Margin="-3" CornerRadius="9" BorderThickness="2.5" BorderBrush="{DynamicResource Go}" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBoxItem">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border CornerRadius="9" BorderThickness="2.5" BorderBrush="{DynamicResource Go}" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI, $Default" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.strong">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.small">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Mute}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="IsVisible" Value="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </Style>
+  <Style Selector="TextBlock.heading">
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,22,0,10" />
+    <Setter Property="AutomationProperties.HeadingLevel" Value="2" />
+  </Style>
+  <Style Selector="TextBlock.value">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="12,0,0,0" />
+    <Setter Property="Foreground" Value="{DynamicResource Go}" />
+  </Style>
+  <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{DynamicResource Bad}" /></Style>
+  <Style Selector="Border.row">
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="0,11" />
+  </Style>
+  <Style Selector="Border.face">
+    <Setter Property="Width" Value="130" />
+    <Setter Property="Height" Value="130" />
+    <Setter Property="CornerRadius" Value="22" />
+    <Setter Property="Background" Value="#FFD23F" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="b|IconView">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Margin" Value="0,0,14,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Ink" Value="{DynamicResource Mute}" />
+    <Setter Property="Backing" Value="{DynamicResource Win}" />
+  </Style>
+</Styles>

@@ -1,9 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\release-keys" LogicalName="release-keys" />
-    <InternalsVisibleTo Include="Blimko.Tests" />
+    <EmbeddedResource Include="..\..\assets\logo\blimko-*.svg" LogicalName="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Blimko.Tests;BlimkoApp" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Only what pages are made of. The packages that draw belong to the app. -->
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 </Project>

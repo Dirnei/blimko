@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:b="using:Blimko" xmlns:c="using:Blimko.Checks"
+             x:Class="Blimko.Checks.StatusPage" x:DataType="c:StatusModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Row" x:DataType="c:StatusRow">
+      <Border Classes="row">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Classes="value" Classes.bad="{Binding Bad}" />
+          <b:IconView Icon="{Binding Icon}" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Name}" Classes="strong" />
+            <TextBlock Text="{Binding Detail}" Classes="small" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer>
+    <StackPanel Margin="22">
+      <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+        <Border Classes="face"><Image Name="Face" Margin="12" /></Border>
+        <StackPanel Grid.Column="1" Margin="22,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="{Binding View.Title}" Classes="title" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Text="{Binding View.Text}" Classes="small" FontSize="15" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" />
+          <ItemsControl ItemsSource="{Binding View.Buttons}" Margin="0,12,0,0">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="c:ActionButton">
+                <Button Content="{Binding Label}" Classes.primary="{Binding Primary}" CommandParameter="{Binding}"
+                        Command="{Binding $parent[c:StatusPage].((c:StatusModel)DataContext).Act}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{Binding Message}" Classes="small" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+      </Grid>
+      <ItemsControl ItemsSource="{Binding View.WindowsRows}" ItemTemplate="{StaticResource Row}" />
+      <StackPanel IsVisible="{Binding View.HasWsl}">
+        <TextBlock Text="Linux systems (WSL)" Classes="heading" />
+        <ItemsControl ItemsSource="{Binding View.WslRows}" ItemTemplate="{StaticResource Row}" />
+      </StackPanel>
+      <StackPanel IsVisible="{Binding HasSteps}">
+        <TextBlock Text="Open steps" Classes="heading" />
+        <ItemsControl ItemsSource="{Binding Steps}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="c:Check">
+              <Border Classes="row">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" Classes="strong" />
+                  <TextBlock Text="{Binding NextStep}" Classes="small" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

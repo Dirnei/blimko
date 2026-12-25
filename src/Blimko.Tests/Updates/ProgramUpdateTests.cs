@@ -42,8 +42,8 @@ public sealed class ProgramUpdateTests : IDisposable
     private static void RealBridge(string folder)
     {
         var configuration = AppContext.BaseDirectory.Contains(@"\Release\") ? "Release" : "Debug";
-        var from = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\Blimko.Desktop\bin", configuration, "net10.0"));
-        foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(folder, Path.GetFileName(f).Replace("Blimko.Desktop.exe", "blimko-bridge.exe")));
+        var from = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\Blimko.Cli\bin\windowless", configuration, "net10.0"));
+        foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(folder, Path.GetFileName(f)));
     }
 
     /// <summary>A program of Windows that ends at once.</summary>

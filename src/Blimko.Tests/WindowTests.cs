@@ -1,21 +1,21 @@
-using System.IO;
-using System.Runtime.ExceptionServices;
-using System.Windows.Automation.Peers;
-using System.Windows.Automation;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media.Imaging;
-using System.Windows.Media;
-using System.Windows.Threading;
-using System.Windows;
+using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using Blimko;
 using Blimko.Activity;
-using Blimko.App;
 using Blimko.Checks;
+using Blimko.Desktop;
 using Blimko.Link;
 using Blimko.Repair;
 using Blimko.Ssh;
+using Blimko.Updates;
 using Blimko.Wsl;
-using Blimko;
 
 internal sealed class FakeBackend : IBackend
 {
@@ -40,7 +40,7 @@ internal sealed class FakeBackend : IBackend
     public void UseForSsh() => Calls.Add("use for ssh");
     public Task<string> DiagnosisAsync() => Task.FromResult("diagnosis");
     public void OpenLog() { if (Fails is not null) throw Fails; Calls.Add("log"); }
-    public void Copy(string text) => Copied = text;
+    public Task CopyAsync(string text) { Copied = text; return Task.CompletedTask; }
 }
 
 public sealed partial class WindowTests : IDisposable
@@ -56,81 +56,13 @@ public sealed partial class WindowTests : IDisposable
         ["repairing"] = Ready with { Repairing = "Restarting gpg-agent" },
         ["bridge-gone"] = null,
     };
-    private static string Pictures => Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "pictures")).FullName;
 
     private readonly Instance _instance = Instance.Named("app-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly FakeBackend _backend = new();
     private readonly FakeUpdates _updates = new();
     public void Dispose() { if (Directory.Exists(_instance.DataFolder)) Directory.Delete(_instance.DataFolder, true); }
 
-    /// <summary>WPF needs a thread of its own kind.</summary>
-    private static void Sta(Func<Task> test)
-    {
-        ExceptionDispatchInfo? error = null;
-        var t = new Thread(() =>
-        {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var frame = new DispatcherFrame();
-            async void Run()
-            {
-                try { await test(); }
-                catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
-                frame.Continue = false;
-            }
-            Dispatcher.CurrentDispatcher.BeginInvoke(Run);
-            Dispatcher.PushFrame(frame);
-            Dispatcher.CurrentDispatcher.InvokeShutdown();
-        });
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        t.Join();
-        error?.Throw();
-    }
-
-    private MainViewModel Model() => new(_instance, _backend, _updates);
-
-    private static MainWindow Open(MainViewModel model, Theme theme)
-    {
-        var w = new MainWindow(model) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 };
-        w.ApplyTheme(theme);
-        w.Show();
-        Settle(w);
-        return w;
-    }
-
-    private static void Settle(Window w)
-    {
-        w.UpdateLayout();
-        w.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-    }
-
-    private static void Picture(MainWindow w, string name)
-    {
-        var content = (FrameworkElement)w.Content;
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            dc.DrawRectangle(w.Background, null, new(0, 0, content.ActualWidth, content.ActualHeight));
-            dc.DrawRectangle(new VisualBrush(content) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new(0, 0, content.ActualWidth, content.ActualHeight) }, null, new(0, 0, content.ActualWidth, content.ActualHeight));
-        }
-        var b = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        b.Render(visual);
-        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(b) } };
-        using var f = File.Create(Path.Combine(Pictures, name + ".png"));
-        png.Save(f);
-    }
-
-    private static List<T> All<T>(DependencyObject root) where T : DependencyObject
-    {
-        var result = new List<T>();
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var c = VisualTreeHelper.GetChild(root, i);
-            if (c is T t) result.Add(t);
-            result.AddRange(All<T>(c));
-        }
-        return result;
-    }
+    private MainModel Model() => new(_instance, _backend, _updates);
 
     private static ActivityEntry[] Sample =>
     [
@@ -147,103 +79,100 @@ public sealed partial class WindowTests : IDisposable
     [InlineData("stuck", "gpg-agent fell asleep", "Fix it")]
     [InlineData("repairing", "One moment…", null)]
     [InlineData("bridge-gone", "Blimko is asleep", "Wake it up")]
-    public void Status_page_shows_the_situation(string situation, string title, string? button) => Sta(() =>
+    public void Status_page_shows_the_situation(string situation, string title, string? button) => Screen.Run(() =>
     {
-        foreach (var (name, theme) in new[] { ("light", Theme.Light), ("dark", Theme.Dark) })
+        foreach (var (name, theme) in new[] { ("light", Palette.Light), ("dark", Palette.Dark) })
         {
             var model = Model();
             if (Situations[situation] is { } state) model.Receive(new(ControlMessage.State) { Bridge = state });
-            var w = Open(model, theme);
-            Assert.Contains(All<TextBlock>(w), t => t.Text == title);
-            Assert.Equal(button, All<Button>(w).Where(b => b.IsVisible).Select(b => b.Content as string).FirstOrDefault(c => c is not null));
-            Assert.Equal(3, All<TextBlock>(w).Count(t => t.Text is "YubiKey" or "GPG agent" or "Windows SSH"));
-            Picture(w, $"{situation}-{name}");
+            var w = Screen.Open(model, theme);
+            Assert.Contains(Screen.All<TextBlock>(w), t => t.Text == title);
+            Assert.Equal(button, Screen.All<Button>(w).Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string).FirstOrDefault(c => c is not null));
+            Assert.Equal(3, Screen.All<TextBlock>(w).Count(t => t.Text is "YubiKey" or "GPG agent" or "Windows SSH"));
+            Screen.Picture(w, $"{situation}-{name}");
             w.Close();
         }
-        return Task.CompletedTask;
     });
 
     [Fact]
-    public void Buttons_do_what_they_say() => Sta(async () =>
+    public void Buttons_do_what_they_say() => Screen.Run(async () =>
     {
         var model = Model();
         model.Receive(new(ControlMessage.State) { Bridge = Situations["touch"] });
-        await model.RunAsync(UserAction.CancelRequest);
+        await model.Status.RunAsync(UserAction.CancelRequest);
         Assert.Equal((ControlMessage.Cancel, 1L), (_backend.Sent[^1].Type, _backend.Sent[^1].RequestId));
-        await model.RunAsync(UserAction.Repair);
+        await model.Status.RunAsync(UserAction.Repair);
         Assert.Equal(ControlMessage.Repair, _backend.Sent[^1].Type);
-        Assert.Equal("gpg-agent was restarted.", model.Message);
-        await model.RunAsync(UserAction.ShowLog);
+        Assert.Equal("gpg-agent was restarted.", model.Status.Message);
+        await model.Status.RunAsync(UserAction.ShowLog);
         Assert.Equal(1, model.Page);
-        await model.RunAsync(UserAction.StartBridge);
+        await model.Status.RunAsync(UserAction.StartBridge);
         Assert.Contains("start", _backend.Calls);
     });
 
     [Fact]
-    public void Activity_is_newest_first_and_grows_while_open() => Sta(() =>
+    public void Activity_is_newest_first_and_grows_while_open() => Screen.Run(() =>
     {
         var model = Model();
         model.Page = 1;
         model.Receive(new(ControlMessage.State) { Bridge = Ready });
         model.Receive(new(ControlMessage.History) { Entries = Sample[..3] });
-        var w = Open(model, Theme.Light);
+        var w = Screen.Open(model, Palette.Light);
         model.Receive(new(ControlMessage.Entry) { Entries = Sample[3..] });
-        Settle(w);
-        var items = All<ListBoxItem>(w);
+        Screen.Settle(w);
+        var items = Screen.All<ListBoxItem>(w).Where(i => i.Content is EntryView).OrderBy(i => i.Bounds.Top).ToList();
         Assert.Equal(4, items.Count);
-        Assert.Contains("Signed in to github.com. Git, started by VS Code", UIElementAutomationPeer.CreatePeerForElement(items[0]).GetName());
-        Picture(w, "activity-light");
-        w.ApplyTheme(Theme.Dark);
-        Settle(w);
-        Picture(w, "activity-dark");
+        Assert.Contains("Signed in to github.com. Git, started by VS Code", ControlAutomationPeer.CreatePeerForElement(items[0]).GetName());
+        Screen.Picture(w, "activity-light");
+        w.Use(Palette.Dark);
+        Screen.Settle(w);
+        Screen.Picture(w, "activity-dark");
         model.Receive(new(ControlMessage.History) { Entries = [] });
-        Assert.True(model.NoEntries);
+        Assert.True(model.Activity.NoEntries);
         w.Close();
-        return Task.CompletedTask;
     });
 
     [Fact]
-    public void Long_activity_scrolls() => Sta(() =>
+    public void Long_activity_scrolls() => Screen.Run(() =>
     {
         var model = Model();
         model.Page = 1;
         model.Receive(new(ControlMessage.State) { Bridge = Ready });
         model.Receive(new(ControlMessage.History) { Entries = [.. Enumerable.Range(0, 12).SelectMany(i => Sample.Select(e => e with { Time = e.Time.AddHours(5 * (i - 11)) }))] });
-        foreach (var (name, theme) in new[] { ("light", Theme.Light), ("dark", Theme.Dark) })
+        foreach (var (name, theme) in new[] { ("light", Palette.Light), ("dark", Palette.Dark) })
         {
-            var w = Open(model, theme);
-            Picture(w, "activity-long-" + name);
-            var list = All<ListBox>(w).Single();
-            Rect Place(FrameworkElement e) => e.TransformToAncestor(w).TransformBounds(new(e.RenderSize));
-            var bar = Place(All<System.Windows.Controls.Primitives.ScrollBar>(list).Single(b => b.Orientation == Orientation.Vertical && b.IsVisible));
-            Assert.All(All<ListBoxItem>(list), i => Assert.True(Place(i).Right <= bar.Left, $"a row ends at {Place(i).Right}, the scroll bar begins at {bar.Left}"));
+            var w = Screen.Open(model, theme);
+            Screen.Picture(w, "activity-long-" + name);
+            var list = Screen.All<ListBox>(w).Single();
+            Rect Place(Control e) => new Rect(e.Bounds.Size).TransformToAABB(e.TransformToVisual(w)!.Value);
+            var bar = Place(Screen.All<ScrollBar>(list).Single(b => b.Orientation == Orientation.Vertical && b.IsEffectivelyVisible));
+            Assert.All(Screen.All<ListBoxItem>(list), i => Assert.True(Place(i).Right <= bar.Left, $"a row ends at {Place(i).Right}, the scroll bar begins at {bar.Left}"));
             w.Close();
         }
-        return Task.CompletedTask;
     });
 
     [Fact]
-    public void Every_switch_takes_effect_at_once() => Sta(async () =>
+    public void Every_switch_takes_effect_at_once() => Screen.Run(async () =>
     {
         var model = Model();
-        foreach (var s in model.Switches) { s.On = !s.On; await s.Applied; }
+        foreach (var s in model.Settings.Switches) { s.On = !s.On; await s.Applied; }
         Assert.Equal(["autostart False", "pin window True", "Debian True", "Ubuntu-22.04 True"], _backend.Calls);
         var saved = Settings.Load(_instance);
         Assert.False(saved.StartWithWindows);
         Assert.False(saved.Notifications);
         Assert.False(saved.LookForUpdates);
-        Assert.False(model.Notifications);
+        Assert.False(model.Settings.Current.Notifications);
         Assert.True(saved.UsePinWindow);
         Assert.Equal(["Debian", "Ubuntu-22.04"], saved.WslSystems);
-        Assert.Equal(["YubiKey", "GPG agent", "Windows SSH", "Debian", "Ubuntu-22.04"], model.View.Rows.Select(r => r.Name));
+        Assert.Equal(["YubiKey", "GPG agent", "Windows SSH", "Debian", "Ubuntu-22.04"], model.Status.View.Rows.Select(r => r.Name));
         Assert.Equal(6, _backend.Sent.Count(m => m.Type == ControlMessage.ReloadSettings));
     });
 
     [Fact]
-    public void Switch_goes_back_when_the_change_failed() => Sta(async () =>
+    public void Switch_goes_back_when_the_change_failed() => Screen.Run(async () =>
     {
         _backend.Wsl = new(false, "It did not work.", []);
-        var debian = Model().Switches.Single(s => s.Title == "Debian");
+        var debian = Model().Settings.Switches.Single(s => s.Title == "Debian");
         debian.On = true;
         await debian.Applied;
         Assert.False(debian.On);
@@ -251,14 +180,14 @@ public sealed partial class WindowTests : IDisposable
         Assert.Empty(Settings.Load(_instance).WslSystems);
 
         _backend.AutostartProblem = "No task.";
-        var start = Model().Switches[0];
+        var start = Model().Settings.Switches[0];
         start.On = false;
         await start.Applied;
         Assert.True(start.On);
         Assert.True(Settings.Load(_instance).StartWithWindows);
 
         _backend.PinProblem = "It does not work on this PC.";
-        var pin = Model().Switches.Single(s => s.Title == "Use Blimko for the PIN window");
+        var pin = Model().Settings.Switches.Single(s => s.Title == "Use Blimko for the PIN window");
         Assert.False(pin.On); // off until the user wants it
         pin.On = true;
         await pin.Applied;
@@ -268,68 +197,65 @@ public sealed partial class WindowTests : IDisposable
     });
 
     [Fact]
-    public void Failed_action_is_shown_and_does_not_end_the_app() => Sta(() =>
+    public void Failed_action_is_shown_and_does_not_end_the_app() => Screen.Run(() =>
     {
         _backend.Fails = new InvalidOperationException("No program for this file.");
         var model = Model();
-        model.OpenLog.Execute(null);
-        Assert.Contains("No program for this file.", model.Message);
-        return Task.CompletedTask;
+        model.Activity.OpenLog.Execute(null);
+        Assert.Contains("No program for this file.", model.Activity.Message);
     });
 
     [Fact]
-    public void Switch_can_be_used_again_after_an_error() => Sta(async () =>
+    public void Switch_can_be_used_again_after_an_error() => Screen.Run(async () =>
     {
         _backend.Fails = new IOException("The disk is full.");
-        var debian = Model().Switches.Single(s => s.Title == "Debian");
+        var debian = Model().Settings.Switches.Single(s => s.Title == "Debian");
         debian.On = true;
         await debian.Applied;
         Assert.Equal((false, true, "The disk is full."), (debian.On, debian.Idle, debian.Detail));
     });
 
     [Fact]
-    public void New_wsl_systems_appear_when_the_settings_are_opened() => Sta(() =>
+    public void New_wsl_systems_appear_when_the_settings_are_opened() => Screen.Run(() =>
     {
         _backend.Installed = ["Debian"];
         var model = Model();
-        var debian = model.Switches.Single(s => s.Wsl);
+        var debian = model.Settings.Switches.Single(s => s.Wsl);
         _backend.Installed = ["Debian", "Fedora"];
         model.Page = 2;
-        Assert.Equal(["Debian", "Fedora"], model.WslSwitches.Select(s => s.Title));
-        Assert.Same(debian, model.WslSwitches.First()); // it may be busy right now
+        Assert.Equal(["Debian", "Fedora"], model.Settings.WslSwitches.Select(s => s.Title));
+        Assert.Same(debian, model.Settings.WslSwitches.First()); // it may be busy right now
         _backend.Installed = [];
-        model.RefreshSystems();
-        Assert.False(model.HasWsl);
-        return Task.CompletedTask;
+        model.Refresh();
+        Assert.False(model.Settings.HasWsl);
     });
 
     [Fact]
-    public void Status_says_when_ssh_uses_another_agent() => Sta(() =>
+    public void Status_says_when_ssh_uses_another_agent() => Screen.Run(() =>
     {
         var model = Model();
         model.Receive(new(ControlMessage.State) { Bridge = Ready });
-        Assert.Equal("All good!", model.View.Title);
+        Assert.Equal("All good!", model.Status.View.Title);
         _backend.OtherAgent = true;
-        model.RefreshSystems();
-        Assert.NotEqual("All good!", model.View.Title);
-        return Task.CompletedTask;
+        model.Refresh();
+        Assert.NotEqual("All good!", model.Status.View.Title);
     });
 
     [Fact]
-    public void Other_setup_in_wsl_is_named() => Sta(async () =>
+    public void Other_setup_in_wsl_is_named() => Screen.Run(async () =>
     {
         _backend.Wsl = new(true, "Open a new shell to use it.", ["~/.bashrc line 117: export SSH_AUTH_SOCK=..."]);
         var model = Model();
         model.Page = 2;
-        var debian = model.Switches.Single(s => s.Title == "Debian");
+        var debian = model.Settings.Switches.Single(s => s.Title == "Debian");
         debian.On = true;
         await debian.Applied;
         Assert.Equal("Open a new shell. SSH_AUTH_SOCK is also set in ~/.bashrc line 117.", debian.Detail);
-        Assert.All(Model().Switches.Where(s => s != debian), s => Assert.Equal(s.Title == Switch.LookForUpdates ? "Once a day, GitHub sees your IP address" : "", s.Detail));
-        foreach (var (name, theme) in new[] { ("light", Theme.Light), ("dark", Theme.Dark) })
+        Assert.All(Model().Settings.Switches.Where(s => s != debian), s => Assert.Equal(s.Title == Switch.LookForUpdates ? "Once a day, GitHub sees your IP address" : "", s.Detail));
+        foreach (var (name, theme) in new[] { ("light", Palette.Light), ("dark", Palette.Dark) })
         {
-            var w = Open(model, theme);
-            Picture(w, "settings-" + name);
+            var w = Screen.Open(model, theme);
+            Screen.Picture(w, "settings-" + name);
             w.Close();
         }
     });
@@ -337,21 +263,21 @@ public sealed partial class WindowTests : IDisposable
     [Theory]
     [InlineData(0)]
     [InlineData(2)]
-    public void Wsl_systems_stand_below_their_own_heading(int page) => Sta(async () =>
+    public void Wsl_systems_stand_below_their_own_heading(int page) => Screen.Run(async () =>
     {
         var model = Model();
         model.Page = page;
         model.Receive(new(ControlMessage.State) { Bridge = Ready });
         List<string> Texts()
         {
-            var w = Open(model, Theme.Dark);
-            var texts = All<TextBlock>(w).Where(t => t.IsVisible).Select(t => t.Text).ToList();
-            if (page == 0) Picture(w, "ready-wsl-dark");
+            var w = Screen.Open(model, Palette.Dark);
+            var texts = Screen.All<TextBlock>(w).Where(t => t.IsEffectivelyVisible).Select(t => t.Text!).ToList();
+            if (page == 0) Screen.Picture(w, "ready-wsl-dark");
             w.Close();
             return texts;
         }
         if (page == 0) Assert.DoesNotContain("Linux systems (WSL)", Texts()); // none is switched on
-        foreach (var s in model.Switches.Where(s => s.Wsl)) { s.On = true; await s.Applied; }
+        foreach (var s in model.Settings.Switches.Where(s => s.Wsl)) { s.On = true; await s.Applied; }
         var all = Texts();
         var heading = all.IndexOf("Linux systems (WSL)");
         Assert.True(heading > all.IndexOf(page == 0 ? "Windows SSH" : "Notify me about problems"));
@@ -359,15 +285,15 @@ public sealed partial class WindowTests : IDisposable
     });
 
     [Fact]
-    public void Activity_has_a_heading_for_every_day_that_stays_right_after_midnight() => Sta(() =>
+    public void Activity_has_a_heading_for_every_day_that_stays_right_after_midnight() => Screen.Run(() =>
     {
         var clock = new Clock { Now = Now };
-        var model = new MainViewModel(_instance, _backend, _updates, clock) { Page = 1 };
+        var model = new MainModel(_instance, _backend, _updates, clock) { Page = 1 };
         model.Receive(new(ControlMessage.History) { Entries = [Sample[0] with { Time = Now.AddDays(-1) }, .. Sample] });
         string[] Headings()
         {
-            var w = Open(model, Theme.Light);
-            var texts = All<GroupItem>(w).Select(g => All<TextBlock>(g)[0].Text).ToArray();
+            var w = Screen.Open(model, Palette.Light);
+            var texts = Screen.All<ListBoxItem>(w).OrderBy(i => i.Bounds.Top).Select(i => i.Content).OfType<DayHeading>().Select(d => d.Name).ToArray();
             w.Close();
             return texts;
         }
@@ -376,7 +302,6 @@ public sealed partial class WindowTests : IDisposable
         model.Page = 0;
         model.Page = 1;
         Assert.Equal(["Yesterday", "Wednesday, 23 December"], Headings());
-        return Task.CompletedTask;
     });
 
     private sealed class Clock : TimeProvider
@@ -386,16 +311,16 @@ public sealed partial class WindowTests : IDisposable
     }
 
     [Fact]
-    public void Diagnosis_is_copied() => Sta(async () =>
+    public void Diagnosis_is_copied() => Screen.Run(async () =>
     {
         var model = Model();
-        model.CopyDiagnosis.Execute(null);
+        model.Activity.CopyDiagnosis.Execute(null);
         for (var i = 0; i < 50 && _backend.Copied == ""; i++) await Task.Delay(20);
         Assert.Equal("diagnosis", _backend.Copied);
     });
 
     [Fact]
-    public void Everything_can_be_reached_with_the_keyboard_and_has_a_name() => Sta(() =>
+    public void Everything_can_be_reached_with_the_keyboard_and_has_a_name() => Screen.Run(() =>
     {
         for (var page = 0; page < 3; page++)
         {
@@ -403,80 +328,77 @@ public sealed partial class WindowTests : IDisposable
             model.Page = page;
             model.Receive(new(ControlMessage.State) { Bridge = Situations["stuck"] });
             model.Receive(new(ControlMessage.History) { Entries = Sample });
-            var w = Open(model, Theme.Light);
+            var w = Screen.Open(model, Palette.Light);
 
             // The controls a user can operate, and those the Tab key visits (a list counts once).
-            var wanted = All<Control>(w).Where(c => c is Button or CheckBox or ListBox && c.IsVisible && c.TemplatedParent is not System.Windows.Controls.Primitives.ScrollBar).ToList();
+            var wanted = Screen.All<Control>(w).Where(c => c is Button or CheckBox or ListBox && c.IsEffectivelyVisible && c.TemplatedParent is not (ScrollBar or Track)).ToList();
             Assert.NotEmpty(wanted);
-            var visited = new HashSet<DependencyObject>();
-            var at = (UIElement)All<TabItem>(w)[page];
-            FocusManager.SetFocusedElement(w, at);
+            var visited = new HashSet<Visual>();
+            Assert.True(Screen.All<TabItem>(w)[page].Focus(NavigationMethod.Tab));
             for (var i = 0; i < 40; i++)
             {
-                if (FocusManager.GetFocusedElement(w) is not UIElement now || !now.MoveFocus(new(FocusNavigationDirection.Next))) break;
-                for (DependencyObject? d = FocusManager.GetFocusedElement(w) as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d)) visited.Add(d);
+                w.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+                Screen.Settle(w);
+                for (var v = w.FocusManager!.GetFocusedElement() as Visual; v is not null; v = v.GetVisualParent()) visited.Add(v);
             }
             Assert.All(wanted, c => Assert.True(visited.Contains(c), $"Page {page}: {c} is not reached"));
 
-            foreach (var c in wanted.Concat(All<TabItem>(w)))
-                Assert.False(string.IsNullOrWhiteSpace(UIElementAutomationPeer.CreatePeerForElement(c)?.GetName()), $"{c} has no name");
+            foreach (var c in wanted.Concat(Screen.All<TabItem>(w)))
+                Assert.False(string.IsNullOrWhiteSpace(ControlAutomationPeer.CreatePeerForElement(c).GetName()), $"{c} has no name");
             w.Close();
         }
-        return Task.CompletedTask;
     });
 
     [Theory]
     [InlineData(0, "All good!")]
     [InlineData(1, "Copy diagnosis")]
     [InlineData(2, "Start with Windows")]
-    public void Screen_reader_finds_the_content_of_every_page(int page, string text) => Sta(() =>
+    public void Screen_reader_finds_the_content_of_every_page(int page, string text) => Screen.Run(() =>
     {
         var model = Model();
         model.Page = page;
         model.Receive(new(ControlMessage.State) { Bridge = Ready });
         model.Receive(new(ControlMessage.History) { Entries = Sample });
-        var w = Open(model, Theme.Light);
+        var w = Screen.Open(model, Palette.Light);
         var names = new List<string>();
         void Walk(AutomationPeer p)
         {
             names.Add(p.GetName());
-            foreach (var c in p.GetChildren() ?? []) Walk(c);
+            foreach (var c in p.GetChildren()) Walk(c);
         }
-        Walk(UIElementAutomationPeer.CreatePeerForElement(w));
+        Walk(ControlAutomationPeer.CreatePeerForElement(w));
         w.Close();
         Assert.Contains(text, names);
         Assert.DoesNotContain(names, n => n.Contains(" { ") || n.StartsWith("Blimko.") || n.StartsWith("System.")); // no raw objects
-        return Task.CompletedTask;
     });
 
     /// <summary>WCAG AA: 4.5 to 1 for text, on the backgrounds it is used on.</summary>
     [Fact]
     public void Text_has_enough_contrast_in_both_themes()
     {
-        foreach (var t in new[] { Theme.Light, Theme.Dark })
+        foreach (var t in new[] { Palette.Light, Palette.Dark })
             foreach (var (text, on) in new[] { ("Ink", "Win"), ("Mute", "Win"), ("Go", "Win"), ("Bad", "Win"), ("Ink", "Soft"), ("GoInk", "Go") })
             {
                 double a = Light(t.Brushes[text]), b = Light(t.Brushes[on]);
-                Assert.True((Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05) >= 4.5, $"{t.Mode}: {text} on {on}");
+                Assert.True((Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05) >= 4.5, $"{t.Variant}: {text} on {on}");
             }
-        static double Light(Brush brush)
+        static double Light(ISolidColorBrush brush)
         {
-            var c = ((SolidColorBrush)brush).Color;
-            return 0.2126 * c.ScR + 0.7152 * c.ScG + 0.0722 * c.ScB;
+            static double Linear(byte b) => b / 255.0 is var v && v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+            return 0.2126 * Linear(brush.Color.R) + 0.7152 * Linear(brush.Color.G) + 0.0722 * Linear(brush.Color.B);
         }
     }
 
     [Fact]
-    public void Tray_menu_has_every_entry_and_every_mood_an_icon() => Sta(() =>
+    public void Tray_menu_has_every_entry_and_every_mood_an_icon() => Screen.Run(() =>
     {
-        using var tray = new TrayIcon();
+        using var tray = new Blimko.Desktop.TrayIcon();
         Assert.Equal(["Open Blimko", "Activity", "Restart GPG agent", "Settings", "Quit until next sign-in"],
-            tray.Menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().Skip(1).Select(i => i.Text));
+            tray.Menu.Where(i => i.Click is not null).Select(i => i.Text));
         var opened = 0;
         tray.Open += () => opened++;
-        tray.Menu.Items[2].PerformClick();
+        tray.Menu.Single(i => i.Text == "Open Blimko").Click?.Invoke();
         Assert.Equal(1, opened);
-        Assert.Equal(5, Enum.GetValues<Mood>().Select(TrayIcon.FileName).Distinct().Count());
-        return Task.CompletedTask;
+        Assert.Equal(5, Enum.GetValues<Mood>().Select(Blimko.Desktop.TrayIcon.FileName).Distinct().Count());
     });
 }

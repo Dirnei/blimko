@@ -1,8 +1,6 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Blimko/Blimko.csproj" />
-    <Project Path="src/Blimko.App/Blimko.App.csproj" />
-    <Project Path="src/Blimko.App.Tests/Blimko.App.Tests.csproj" />
     <Project Path="src/Blimko.Cli/Blimko.Cli.csproj" />
     <Project Path="src/Blimko.Desktop/Blimko.Desktop.csproj" />
     <Project Path="src/Blimko.Tests/Blimko.Tests.csproj" />

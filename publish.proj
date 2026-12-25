@@ -1,15 +1,17 @@
 <!-- Compiles the native Windows programs side by side. Used by build.ps1. -->
 <Project>
   <ItemGroup>
-    <Program Include="src\Blimko.Cli\Blimko.Cli.csproj;src\Blimko.Desktop\Blimko.Desktop.csproj" />
+    <Program Include="src\Blimko.Cli\Blimko.Cli.csproj" Folder="bin" />
+    <Program Include="src\Blimko.Cli\Blimko.Cli.csproj" Folder="bin" AdditionalProperties="Windowless=true" />
+    <Program Include="src\Blimko.Desktop\Blimko.Desktop.csproj" Folder="app" />
   </ItemGroup>
   <PropertyGroup>
     <Shared>Configuration=Release;RuntimeIdentifier=win-x64;Version=$(Version);SelfContained=true</Shared>
   </PropertyGroup>
   <Target Name="Restore">
-    <MSBuild Projects="@(Program)" Targets="Restore" Properties="$(Shared)" />
+    <MSBuild Projects="src\Blimko.Cli\Blimko.Cli.csproj;src\Blimko.Desktop\Blimko.Desktop.csproj" Targets="Restore" Properties="$(Shared)" />
   </Target>
   <Target Name="Publish">
-    <MSBuild Projects="@(Program)" Targets="Publish" Properties="$(Shared);PublishDir=$(Into)" BuildInParallel="true" />
+    <MSBuild Projects="@(Program)" Targets="Publish" Properties="$(Shared);PublishDir=$(Into)/%(Program.Folder)/" BuildInParallel="true" />
   </Target>
 </Project>

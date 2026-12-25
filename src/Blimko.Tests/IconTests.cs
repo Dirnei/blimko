@@ -1,6 +1,4 @@
-using System.IO;
 using Blimko.Activity;
-using Blimko.App;
 using Blimko.Checks;
 using Blimko;
 
@@ -24,11 +22,11 @@ public class IconTests
     }
 
     [Fact]
-    public void Program_icon_comes_from_the_program()
+    public void Program_icon_comes_from_the_program() => Screen.Run(() =>
     {
         var program = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
         Assert.NotNull(Icons.Find(new(Symbol.Terminal) { File = program }, light: false));
-    }
+    });
 
     [Theory]
     [InlineData(@"C:\not\there.exe")]
@@ -44,5 +42,5 @@ public class IconTests
     [InlineData("ready")]
     [InlineData("missing")]
     [InlineData("asleep")]
-    public void Faces_are_there(string face) => Assert.NotNull(Icons.Find(new(Symbol.Key) { Face = face }, light: false));
+    public void Faces_are_there(string face) => Screen.Run(() => Assert.NotNull(Icons.Find(new(Symbol.Key) { Face = face }, light: false)));
 }

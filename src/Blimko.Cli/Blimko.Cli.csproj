@@ -4,7 +4,16 @@
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Speed</OptimizationPreference>
   </PropertyGroup>
+  <!-- On Windows a program either has a console or not, so bridge and PIN window are a build of their own. -->
+  <PropertyGroup Condition="'$(Windowless)' == 'true'">
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>blimko-bridge</AssemblyName>
+    <ApplicationIcon>..\Blimko.Desktop\Icons\blimko.ico</ApplicationIcon>
+    <IntermediateOutputPath>obj\windowless\$(Configuration)\</IntermediateOutputPath>
+    <OutputPath>bin\windowless\$(Configuration)\</OutputPath>
+  </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Blimko\Blimko.csproj" />
+    <ProjectReference Include="..\Blimko\Blimko.csproj" GlobalPropertiesToRemove="Windowless" />
+    <EmbeddedResource Condition="'$(Windowless)' == 'true'" Include="..\Blimko.Desktop\Icons\pin-face.ico;..\Blimko.Desktop\Icons\tray-touch.ico" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

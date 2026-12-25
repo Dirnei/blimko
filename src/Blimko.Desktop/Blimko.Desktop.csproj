@@ -1,12 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyName>BlimkoApp</AssemblyName>
+    <AssemblyTitle>Blimko</AssemblyTitle> <!-- Windows shows this above a notification -->
+    <RootNamespace>Blimko.Desktop</RootNamespace>
     <PublishAot>true</PublishAot>
-    <OptimizationPreference>Speed</OptimizationPreference>
-    <ApplicationIcon>..\Blimko.App\Icons\blimko.ico</ApplicationIcon>
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn> <!-- the window is only made in code -->
+    <ApplicationIcon>Icons\blimko.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Blimko\Blimko.csproj" />
-    <EmbeddedResource Include="..\Blimko.App\Icons\pin-face.ico;..\Blimko.App\Icons\tray-touch.ico" LogicalName="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Blimko.Tests" />
+    <EmbeddedResource Include="Icons\tray-*.ico" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+  </ItemGroup>
+  <!-- Skia and HarfBuzz are many projects with licences of their own. Both packages have the same file. -->
+  <Target Name="AddSkiaNotices" BeforeTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <SkiaFile Include="@(NativeCopyLocalItems)" Condition="'%(Filename)' == 'libSkiaSharp'" />
+      <ResolvedFileToPublish Include="@(SkiaFile->'%(RootDir)%(Directory)../../../THIRD-PARTY-NOTICES.txt')" RelativePath="SKIASHARP-THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>
