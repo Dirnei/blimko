@@ -29,7 +29,11 @@ public class UserPipeTests
 public sealed class SettingsTests : IDisposable
 {
     private readonly Instance _instance = Instance.Named("set-" + Guid.NewGuid().ToString("N")[..8]);
-    public void Dispose() { if (Directory.Exists(_instance.DataFolder)) Directory.Delete(_instance.DataFolder, true); }
+    public void Dispose()
+    {
+        if (Directory.Exists(_instance.DataFolder)) Directory.Delete(_instance.DataFolder, true);
+        if (Directory.Exists(_instance.ProgramFolder)) Directory.Delete(_instance.ProgramFolder, true);
+    }
 
     [Fact]
     public void Settings_that_an_older_version_did_not_know_get_their_defaults()
@@ -133,7 +137,7 @@ public sealed class FailureTests : IDisposable
     {
         var entry = new ActivityEntry(EntryKind.Login, DateTimeOffset.UnixEpoch) { User = "once" };
         var history = new List<ActivityEntry>();
-        var name = "blimko-control-test-" + Guid.NewGuid().ToString("N");
+        var name = "blimko-control-test-" + Guid.NewGuid().ToString("N")[..8];
         using var stop = new CancellationTokenSource();
         var server = new ControlServer(name, () => [new(ControlMessage.History) { Entries = [.. history] }], m => Task.FromResult(m), _ => { });
         var running = server.RunAsync(stop.Token);

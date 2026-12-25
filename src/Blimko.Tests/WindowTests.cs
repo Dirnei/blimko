@@ -62,10 +62,18 @@ public sealed partial class WindowTests : IDisposable
     private readonly FakeUpdates _updates = new();
     public void Dispose()
     {
-        // A page may still save its settings in the background.
-        for (var tries = 1; Directory.Exists(_instance.DataFolder); tries++)
-            try { Directory.Delete(_instance.DataFolder, true); }
-            catch (IOException) when (tries < 20) { Thread.Sleep(50); }
+        // A page may still save its settings in the background and bring the folders back after a delete.
+        for (var tries = 1; tries <= 20; tries++)
+        {
+            try
+            {
+                if (Directory.Exists(_instance.DataFolder)) Directory.Delete(_instance.DataFolder, true);
+                if (Directory.Exists(_instance.ProgramFolder)) Directory.Delete(_instance.ProgramFolder, true);
+            }
+            catch (IOException) { }
+            Thread.Sleep(50);
+            if (!Directory.Exists(_instance.DataFolder) && !Directory.Exists(_instance.ProgramFolder)) return;
+        }
     }
 
     private MainModel Model() => new(_instance, _backend, _updates);
@@ -395,6 +403,33 @@ public sealed partial class WindowTests : IDisposable
             return 0.2126 * Linear(brush.Color.R) + 0.7152 * Linear(brush.Color.G) + 0.0722 * Linear(brush.Color.B);
         }
     }
+
+    [UnixFact]
+    public void Tray_is_attached_to_the_application_so_the_system_shows_it() => Screen.Run(() =>
+    {
+        var icons = () => Avalonia.Controls.TrayIcon.GetIcons(Application.Current!)?.Count ?? 0;
+        var before = icons();
+        var tray = Screen.Tray();
+        Assert.Equal(before + 1, icons());
+        tray.Dispose();
+        Assert.Equal(before, icons());
+    });
+
+    [UnixFact]
+    public void Tray_keeps_its_menu_because_macos_refuses_a_replacement() => Screen.Run(() =>
+    {
+        using var tray = Screen.Tray();
+        var icon = Avalonia.Controls.TrayIcon.GetIcons(Application.Current!)!.Last();
+        var menu = icon.Menu;
+        Assert.NotNull(menu);
+        tray.Update(new StatusView(Mood.Ready, "Blimko", "", "tip"));
+        Assert.Same(menu, icon.Menu);
+        var entries = menu!.Items.Count;
+        Assert.True(entries > 0);
+        tray.Update(new StatusView(Mood.Ready, "Blimko", "", "tip") { Update = new Version(9, 9) });
+        Assert.Same(menu, icon.Menu);
+        Assert.Equal(entries + 1, menu.Items.Count);
+    });
 
     [Fact]
     public void Tray_menu_has_every_entry_and_every_mood_an_icon() => Screen.Run(() =>

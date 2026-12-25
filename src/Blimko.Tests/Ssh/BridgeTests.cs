@@ -78,6 +78,7 @@ public sealed class TestBridge : IAsyncDisposable, IAgentWindow, IGnuPg, IPinWin
         Bridge.Stop();
         await Running;
         Directory.Delete(Instance.DataFolder, true);
+        if (Directory.Exists(Instance.ProgramFolder)) Directory.Delete(Instance.ProgramFolder, true);
     }
 }
 
@@ -118,14 +119,14 @@ public class BridgeTests
     public async Task Stopped_bridge_does_not_delay_the_pin_window()
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Null(await ControlClient.OpenRequestsAsync("blimko-nobody-" + Guid.NewGuid().ToString("N"), TimeSpan.FromMilliseconds(150), Environment.ProcessId));
+        Assert.Null(await ControlClient.OpenRequestsAsync("blimko-nobody-" + Guid.NewGuid().ToString("N")[..8], TimeSpan.FromMilliseconds(150), Environment.ProcessId));
         Assert.InRange(watch.ElapsedMilliseconds, 0, 1000); // generous, because the tests run in parallel
     }
 
     [Fact]
     public async Task Bridge_that_does_not_answer_does_not_delay_the_pin_window()
     {
-        var name = "blimko-silent-" + Guid.NewGuid().ToString("N");
+        var name = "blimko-silent-" + Guid.NewGuid().ToString("N")[..8];
         await using var silent = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         Assert.Null(await ControlClient.OpenRequestsAsync(name, TimeSpan.FromMilliseconds(150), Environment.ProcessId).WaitAsync(TimeSpan.FromSeconds(2)));
     }
@@ -454,7 +455,7 @@ public class BridgeTests
     [Fact]
     public async Task Client_notices_a_bridge_with_another_version()
     {
-        var name = "blimko-control-test-" + Guid.NewGuid().ToString("N");
+        var name = "blimko-control-test-" + Guid.NewGuid().ToString("N")[..8];
         await using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         await using var client = new ControlClient(name);
         var noticed = new TaskCompletionSource();

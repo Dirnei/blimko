@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Blimko.Checks;
@@ -9,28 +10,36 @@ internal sealed class SystemTray : Tray
 {
     private readonly Dictionary<Mood, WindowIcon> _faces = Enum.GetValues<Mood>().ToDictionary(m => m, m => new WindowIcon(typeof(SystemTray).Assembly.GetManifestResourceStream(FileName(m))!));
     private readonly Avalonia.Controls.TrayIcon _icon = new();
+    // macOS binds the icon to its first menu for good, so this one stays and only its items change.
+    private readonly NativeMenu _menu = new();
     private string _shown = "";
 
-    public SystemTray() => _icon.Clicked += (_, _) => Clicked();
+    public SystemTray()
+    {
+        _icon.Clicked += (_, _) => Clicked();
+        _icon.Menu = _menu;
+        // The system only shows an icon that belongs to the application.
+        var icons = Avalonia.Controls.TrayIcon.GetIcons(Application.Current!);
+        if (icons is null) Avalonia.Controls.TrayIcon.SetIcons(Application.Current!, new TrayIcons { _icon });
+        else icons.Add(_icon);
+    }
 
     protected override void Show()
     {
         if (View is not { } view) return;
         _icon.Icon = _faces[view.Mood];
         _icon.ToolTipText = view.Tooltip;
-        // A new menu closes the one the user may have open.
         var texts = string.Join('\n', Menu.Select(i => i.Text));
         if (texts == _shown) return;
         _shown = texts;
-        var menu = new NativeMenu();
+        _menu.Items.Clear();
         foreach (var item in Menu)
         {
-            if (item.Text == "") { menu.Add(new NativeMenuItemSeparator()); continue; }
+            if (item.Text == "") { _menu.Add(new NativeMenuItemSeparator()); continue; }
             var entry = new NativeMenuItem(item.Text) { IsEnabled = item.Click is not null };
             if (item.Click is { } click) entry.Click += (_, _) => Dispatcher.UIThread.Post(click);
-            menu.Add(entry);
+            _menu.Add(entry);
         }
-        _icon.Menu = menu;
     }
 
     public override bool Notify(string title, string text)
@@ -42,5 +51,9 @@ internal sealed class SystemTray : Tray
         return true;
     }
 
-    public override void Dispose() => _icon.Dispose();
+    public override void Dispose()
+    {
+        Avalonia.Controls.TrayIcon.GetIcons(Application.Current!)?.Remove(_icon);
+        _icon.Dispose();
+    }
 }
