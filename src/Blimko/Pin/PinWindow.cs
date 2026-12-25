@@ -56,7 +56,7 @@ public sealed unsafe class PinWindow(byte[] face, byte[] icon)
     private Rect _faceArea, _whoArea, _boxArea, _fieldArea;
     private int _dpi = 96, _facts;
 
-    /// <summary>For tests and the self-test: far outside the screen, without focus and without a taskbar button.</summary>
+    /// <summary>For tests: far outside the screen, without focus and without a taskbar button.</summary>
     public bool Hidden { get; init; }
     /// <summary>How long the window waits for the icon of the program that asks. After that it shows a symbol.</summary>
     internal TimeSpan IconWait { get; init; } = TimeSpan.FromMilliseconds(150);

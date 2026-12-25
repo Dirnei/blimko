@@ -18,7 +18,7 @@ internal static class PinRole
         var started = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var talk = Task.Factory.StartNew(() =>
         {
-            try { return PinProgram.Run(args, test => (prompt, text, stop) => Ask(test, prompt, text, stop)); }
+            try { return PinProgram.Run(args, Ask); }
             finally { needed.Set(); end.Cancel(); }
         }, TaskCreationOptions.LongRunning);
 
@@ -39,14 +39,13 @@ internal static class PinRole
         }
         return talk.GetAwaiter().GetResult();
 
-        PromptAnswer Ask(bool test, Prompt prompt, PromptText text, CancellationToken stop)
+        PromptAnswer Ask(Prompt prompt, PromptText text, CancellationToken stop)
         {
             needed.Set();
             if (started.Task.GetAwaiter().GetResult() is { } problem) throw new InvalidOperationException("No window: " + problem.Message, problem);
             return Dispatcher.UIThread.InvokeAsync(() =>
             {
-                var dialog = new PinDialog(prompt, text, Palette.Of(Application.Current!.PlatformSettings), hidden: test);
-                if (test) dialog.Opened += (_, _) => dialog.Close();
+                var dialog = new PinDialog(prompt, text, Palette.Of(Application.Current!.PlatformSettings));
                 return dialog.AskAsync(prompt.Timeout, stop);
             }).GetAwaiter().GetResult();
         }

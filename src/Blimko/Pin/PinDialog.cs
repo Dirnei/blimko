@@ -16,8 +16,7 @@ public sealed class PinDialog : Window
     private readonly TaskCompletionSource<PromptAnswer> _answer = new();
     internal PinField? Field { get; }
 
-    /// <param name="hidden">For the self-test: outside of the screen and without the focus.</param>
-    public PinDialog(Prompt prompt, PromptText text, Palette colors, bool hidden = false)
+    public PinDialog(Prompt prompt, PromptText text, Palette colors)
     {
         RequestedThemeVariant = colors.Variant;
         foreach (var (name, brush) in colors.Brushes) Resources[name] = brush;
@@ -25,9 +24,8 @@ public sealed class PinDialog : Window
         Foreground = colors.Brushes["Ink"];
         FontSize = 15;
         (Title, Width, SizeToContent, CanResize, CanMinimize) = (text.Title, 460, SizeToContent.Height, false, false);
-        (Topmost, ShowInTaskbar, ShowActivated) = (true, !hidden, !hidden);
-        WindowStartupLocation = hidden ? WindowStartupLocation.Manual : WindowStartupLocation.CenterScreen;
-        if (hidden) Position = new(-30000, -30000);
+        Topmost = true;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         TextBlock Text(string s, string brush = "Ink") => new() { Text = s, TextWrapping = TextWrapping.Wrap, Foreground = colors.Brushes[brush] };
 

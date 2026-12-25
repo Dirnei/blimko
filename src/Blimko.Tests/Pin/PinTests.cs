@@ -58,9 +58,9 @@ public class PinSessionTests
     private FakeOriginal? _original;
 
     /// <summary>Runs a whole conversation and returns what gpg-agent hears, without the greeting.</summary>
-    private string[] Talk(FakePrompt window, params string[] commands) => Talk(window, () => _original = new FakeOriginal(), commands);
+    private string[] Talk(IPromptWindow window, params string[] commands) => Talk(window, () => _original = new FakeOriginal(), commands);
 
-    private string[] Talk(FakePrompt window, Func<IPinProgram?> original, params string[] commands)
+    private string[] Talk(IPromptWindow window, Func<IPinProgram?> original, params string[] commands)
     {
         using var output = new MemoryStream();
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(string.Concat(commands.Select(c => c + "\n"))));
@@ -116,6 +116,15 @@ public class PinSessionTests
     }
 
     [Fact]
+    public void Self_test_is_cancelled_without_a_window()
+    {
+        // A window, even one that never shows, pushes the windows of whoever runs the self-test behind others.
+        var window = PinProgram.Window(test: true, (_, _, _) => throw new InvalidOperationException("a window opened"), controlPipe: null, othersUseGnuPg: () => false);
+        var said = Talk(window, () => null, "SETDESC Test", "SETPROMPT PIN", "GETPIN", "BYE");
+        Assert.Contains(said, s => s.Contains("Operation cancelled"));
+    }
+
+    [Fact]
     public void Window_gets_the_texts_and_each_error_only_once()
     {
         var w = new FakePrompt(FakePrompt.Pin("1"));
@@ -146,13 +155,13 @@ public class PinSessionTests
     [InlineData("Jürgen + 1", "D Jürgen + 1")]
     [InlineData("", null)]
     public void Pin_is_escaped(string pin, string? line) =>
-        Assert.Equal(line is null ? ["OK"] : [line, "OK"], Talk(new(FakePrompt.Pin(pin)), "GETPIN"));
+        Assert.Equal(line is null ? ["OK"] : [line, "OK"], Talk(new FakePrompt(FakePrompt.Pin(pin)), "GETPIN"));
 
     [Fact]
     public void Long_password_is_split_into_lines_the_protocol_allows()
     {
         var pin = string.Concat(Enumerable.Repeat("%1234567", 300));
-        var lines = Talk(new(FakePrompt.Pin(pin)), "GETPIN");
+        var lines = Talk(new FakePrompt(FakePrompt.Pin(pin)), "GETPIN");
         Assert.All(lines, l => Assert.True(l.Length < 1000));
         Assert.Equal(pin, Uri.UnescapeDataString(string.Concat(lines[..^1].Select(l => l[2..]))));
     }
@@ -163,7 +172,7 @@ public class PinSessionTests
     [InlineData("CONFIRM", PromptResult.Cancelled, 99)]
     [InlineData("CONFIRM", PromptResult.NotOk, 114)]
     public void Refusals_have_the_codes_gpg_agent_knows(string command, PromptResult result, int code) =>
-        Assert.StartsWith($"ERR {(5 << 24) + code} ", Assert.Single(Talk(new(FakePrompt.Says(result)), command)));
+        Assert.StartsWith($"ERR {(5 << 24) + code} ", Assert.Single(Talk(new FakePrompt(FakePrompt.Says(result)), command)));
 
     [Theory]
     [InlineData("CONFIRM", PromptKind.Confirm)]
@@ -187,7 +196,7 @@ public class PinSessionTests
     [Fact]
     public void Password_cache_is_never_used()
     {
-        var said = Talk(new(FakePrompt.Pin("1")), "OPTION allow-external-password-cache", "SETKEYINFO n/ABC", "GETPIN");
+        var said = Talk(new FakePrompt(FakePrompt.Pin("1")), "OPTION allow-external-password-cache", "SETKEYINFO n/ABC", "GETPIN");
         Assert.DoesNotContain(said, l => l.Contains("PASSWORD_FROM_CACHE"));
     }
 
@@ -210,7 +219,7 @@ public class PinSessionTests
     [Fact]
     public void Failed_window_hands_over_with_everything_said_before()
     {
-        var said = Talk(new(FakePrompt.Fails()), "OPTION no-grab", "SETDESC x", "SETPROMPT PIN", "GETPIN", "SETERROR again", "GETPIN", "BYE");
+        var said = Talk(new FakePrompt(FakePrompt.Fails()), "OPTION no-grab", "SETDESC x", "SETPROMPT PIN", "GETPIN", "SETERROR again", "GETPIN", "BYE");
         Assert.Equal(["OPTION no-grab", "SETDESC x", "SETPROMPT PIN", "GETPIN", "SETERROR again", "GETPIN", "BYE"], _original!.Told);
         Assert.Equal(["OK", "OK", "OK", "S PIN_REPEATED", "D from the original", "OK", "OK", "S PIN_REPEATED", "D from the original", "OK", "OK"], said);
         Assert.True(_original.Disposed);
@@ -219,7 +228,7 @@ public class PinSessionTests
     [Fact]
     public void Unknown_command_hands_over()
     {
-        var said = Talk(new(FakePrompt.Pin("1")), "SETDESC x", "SETNEWTHING 1", "GETPIN");
+        var said = Talk(new FakePrompt(FakePrompt.Pin("1")), "SETDESC x", "SETNEWTHING 1", "GETPIN");
         Assert.Equal(["SETDESC x", "SETNEWTHING 1", "GETPIN"], _original!.Told);
         Assert.Contains("D from the original", said);
     }
@@ -237,14 +246,14 @@ public class PinSessionTests
     [Fact]
     public void Window_that_fails_later_does_not_repeat_an_old_error()
     {
-        Talk(new(FakePrompt.Pin("1"), FakePrompt.Fails()), "SETDESC x", "SETERROR old", "GETPIN", "SETDESC y", "GETPIN");
+        Talk(new FakePrompt(FakePrompt.Pin("1"), FakePrompt.Fails()), "SETDESC x", "SETERROR old", "GETPIN", "SETDESC y", "GETPIN");
         Assert.Equal(["SETDESC x", "SETDESC y", "GETPIN"], _original!.Told);
     }
 
     [Fact]
     public void Without_an_original_there_is_an_error_and_the_session_goes_on()
     {
-        var said = Talk(new(FakePrompt.Fails(), FakePrompt.Pin("1")), () => null, "GETPIN", "SETNEWTHING", "GETPIN");
+        var said = Talk(new FakePrompt(FakePrompt.Fails(), FakePrompt.Pin("1")), () => null, "GETPIN", "SETNEWTHING", "GETPIN");
         Assert.StartsWith("ERR ", said[0]);
         Assert.StartsWith($"ERR {(5 << 24) + 275} ", said[1]);
         Assert.Equal(["D 1", "OK"], said[2..]);
@@ -259,7 +268,7 @@ public class PinSessionTests
         string[] arguments = ["-NoProfile", "-NonInteractive", "-Command", script];
         if (!OperatingSystem.IsWindows()) (shell, arguments) = ("/bin/sh", ["-c", "echo OK hello; while read -r l; do [ \"$l\" = GETPIN ] && echo D real; echo OK; done; sleep 60"]);
         OriginalPin? program = null;
-        var said = Talk(new(FakePrompt.Fails()), () => program = OriginalPin.Start(shell, _log.Add, arguments), "SETDESC x", "GETPIN");
+        var said = Talk(new FakePrompt(FakePrompt.Fails()), () => program = OriginalPin.Start(shell, _log.Add, arguments), "SETDESC x", "GETPIN");
         Assert.Equal(["OK", "D real", "OK"], said);
         Assert.True(SpinWait.SpinUntil(() => !Alive(program!.ProcessId), 5000));
         static bool Alive(int id) { try { using var p = System.Diagnostics.Process.GetProcessById(id); return !p.HasExited; } catch (ArgumentException) { return false; } }
@@ -272,10 +281,10 @@ public class PinSessionTests
     public void Log_never_contains_what_was_entered()
     {
         const string secret = "S3cret-Pin";
-        Talk(new(FakePrompt.Pin(secret)), "SETDESC x", "GETPIN", "BYE");
-        Talk(new(FakePrompt.Pin(secret), FakePrompt.Fails("I saw " + secret)), () => new FakeOriginal(secret), "GETPIN", "GETPIN", "BYE");
-        Talk(new(FakePrompt.Fails(secret)), () => throw new IOException(secret), "GETPIN");
-        Talk(new(FakePrompt.Pin(secret)), () => null, "D " + secret, secret, "SETNEWTHING " + secret);
+        Talk(new FakePrompt(FakePrompt.Pin(secret)), "SETDESC x", "GETPIN", "BYE");
+        Talk(new FakePrompt(FakePrompt.Pin(secret), FakePrompt.Fails("I saw " + secret)), () => new FakeOriginal(secret), "GETPIN", "GETPIN", "BYE");
+        Talk(new FakePrompt(FakePrompt.Fails(secret)), () => throw new IOException(secret), "GETPIN");
+        Talk(new FakePrompt(FakePrompt.Pin(secret)), () => null, "D " + secret, secret, "SETNEWTHING " + secret);
         Assert.NotEmpty(_log);
         Assert.DoesNotContain(_log, l => l.Contains(secret, StringComparison.OrdinalIgnoreCase));
     }

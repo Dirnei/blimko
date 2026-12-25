@@ -93,7 +93,7 @@ public sealed class PinSetup(Instance instance, Func<string?> conf, Func<string?
         fixed (char* p = path) return Native.GetShortPathNameW(p, buffer, 1024) is > 0 and < 1024 and var n ? new(buffer, 0, (int)n) : null;
     }
 
-    /// <summary>Lets the program open its window far outside the screen, where it cancels itself. Returns the problem, or null.</summary>
+    /// <summary>Lets the program answer a prompt, which it cancels without a window. Returns the problem, or null.</summary>
     public static string? SelfTest(string program)
     {
         if (!File.Exists(program)) return "The program is missing.";
