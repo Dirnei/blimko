@@ -136,4 +136,12 @@ public sealed class PinSetupTests : IDisposable
         Assert.StartsWith("It did not start", PinSetup.SelfTest(_original));
         Assert.Equal("It could not open its window.", PinSetup.SelfTest(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "where.exe") : "/bin/cat"));
     }
+
+    /// <summary>The program may end before the test wrote its questions. That must not look like a failed start.</summary>
+    [UnixFact]
+    public void Program_that_ends_at_once_fails_the_self_test_the_same_way()
+    {
+        for (var i = 0; i < 20; i++)
+            Assert.Equal("It could not open its window.", PinSetup.SelfTest("/usr/bin/true"));
+    }
 }

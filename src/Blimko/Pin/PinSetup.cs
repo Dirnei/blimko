@@ -100,8 +100,12 @@ public sealed class PinSetup(Instance instance, Func<string?> conf, Func<string?
         try
         {
             using var p = Process.Start(new ProcessStartInfo(program, ["--self-test"]) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true })!;
-            p.StandardInput.Write("SETDESC Test\nSETPROMPT PIN\nGETPIN\nBYE\n");
-            p.StandardInput.Flush(); // closing it would mean that gpg-agent is gone
+            try
+            {
+                p.StandardInput.Write("SETDESC Test\nSETPROMPT PIN\nGETPIN\nBYE\n");
+                p.StandardInput.Flush(); // closing it would mean that gpg-agent is gone
+            }
+            catch (IOException) { } // it ended before it read this, so the answer below is missing
             var said = p.StandardOutput.ReadToEndAsync();
             if (!said.Wait(TimeSpan.FromSeconds(10)))
             {
