@@ -84,6 +84,21 @@ public sealed class UnixTests : IDisposable
         Assert.NotNull(next);
     }
 
+    /// <summary>A signal that comes while the app quits must not leave a socket that still answers.</summary>
+    [UnixFact]
+    public void App_that_quits_does_not_answer_any_more()
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            using (var app = AppSignal.Claim(_instance)!)
+            {
+                app.Listen(_ => { });
+                Assert.True(AppSignal.IsRunning(_instance));
+            }
+            Assert.False(AppSignal.IsRunning(_instance), $"Still answers after {i} times.");
+        }
+    }
+
     [UnixFact]
     public async Task Socket_left_by_a_killed_bridge_is_replaced_and_only_for_the_user()
     {

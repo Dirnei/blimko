@@ -14,6 +14,7 @@ public sealed class AppSignal : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private FileStream? _only;
     private NamedPipeServerStream? _socket;
+    private Task _listening = Task.CompletedTask;
 
     private AppSignal() { }
 
@@ -47,7 +48,7 @@ public sealed class AppSignal : IDisposable
     public void Listen(Action<string> received)
     {
         foreach (var (what, signal) in _events) ThreadPool.RegisterWaitForSingleObject(signal, (_, _) => received(what), null, Timeout.Infinite, false);
-        if (_socket is not null) _ = Task.Run(() => ListenAsync(received));
+        if (_socket is not null) _listening = Task.Run(() => ListenAsync(received));
     }
 
     private async Task ListenAsync(Action<string> received)
@@ -60,7 +61,8 @@ public sealed class AppSignal : IDisposable
                 await client.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
                 _socket = Socket(_name); // before the old one ends, or there would be none for a moment
                 using var reader = new StreamReader(client);
-                using var limit = new CancellationTokenSource(2000);
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+                limit.CancelAfter(2000);
                 if (await reader.ReadLineAsync(limit.Token).ConfigureAwait(false) is { Length: > 0 } what) received(what);
             }
             catch (Exception e) when (e is IOException or OperationCanceledException or UnauthorizedAccessException) { if (_socket == client) return; }
@@ -96,6 +98,7 @@ public sealed class AppSignal : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
+        Task.WaitAny([_listening], 2000); // it may just be making the next socket, which would go on answering
         _socket?.Dispose();
         foreach (var e in _events.Values) e.Dispose();
         _only?.Dispose();
