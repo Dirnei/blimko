@@ -117,3 +117,4 @@ finally {
     Remove-Item $dir -Recurse -Force
 }
 if ($failed) { throw "$failed failed" }
+exit 0 # otherwise GitHub takes the exit code of the last program that ran

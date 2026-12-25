@@ -128,3 +128,4 @@ finally {
     Remove-Everything
     Remove-Item $dir -Recurse -Force -ErrorAction Ignore
 }
+exit 0 # otherwise GitHub takes the exit code of the last program that ran
