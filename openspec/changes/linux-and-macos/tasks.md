@@ -25,11 +25,11 @@
 
 - [x] 4.1 Write sockets, process information, YubiKey, launchd, environment and notifications, verified by compiling
 - [x] 4.2 Test the same steps as on Linux on a Mac, starting with the "mac" job of the test workflow and `tests/mac-test.sh` (needs a Mac)
-- [ ] 4.3 Add the app for macOS to the release workflow, checksums, release notes and README, and test the first start and the update from a package, verified by a run on GitHub (needs a push)
+- [x] 4.3 Add the app for macOS to the release workflow, checksums, release notes and README, and test the first start and the update from a package, verified by a run on GitHub (needs a push)
 
 ## 5. Leftovers
 
 - [x] 5.1 Run all tests on Windows again and the ones that fit on Linux
-- [ ] 5.2 Extend workflows, checksums, release notes and README to Linux, verified by a run on GitHub (needs a push)
+- [x] 5.2 Extend workflows, checksums, release notes and README to Linux, verified by a run on GitHub (needs a push)
 - [ ] 5.3 Test with the YubiKey on a Linux desktop (needs the user and the key)
 - [ ] 5.4 Decide about Apple's signature (needs the user)
