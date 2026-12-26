@@ -13,6 +13,8 @@ public interface IGnuPg
     void RestartAgent();
     void RestartScdaemon();
     bool CardPresent();
+    /// <summary>GnuPG has no scdaemon, so no repair can reach the key.</summary>
+    bool CardProgramMissing { get; }
     bool WaitForAgent(TimeSpan timeout);
 }
 
@@ -25,6 +27,7 @@ public sealed record RepairResult(bool Ok, string Message);
 public sealed class Repairer(Func<byte[], byte[]> query, IGnuPg gpg, TimeProvider time, Action<TimeSpan> sleep)
 {
     public const string KeyNotFound = "The YubiKey was not found. Plug it in and try again.";
+    public const string NoCardProgram = "scdaemon is missing.";
     public const string AgentNotStarted = "gpg-agent did not start.";
 
     /// <summary>Time without another attempt after a failed repair, so a missing key does not cause a restart per connection.</summary>
@@ -106,6 +109,7 @@ public sealed class Repairer(Func<byte[], byte[]> query, IGnuPg gpg, TimeProvide
             if (CoolingDown) return false;
 
             if (gpg.CardPresent()) return !signing;
+            if (gpg.CardProgramMissing) return Failed(NoCardProgram).Ok;
 
             // gpg-agent 2.2 answers the first command after scdaemon died with "Broken pipe" and reconnects
             // on the next one, so look twice before restarting anything.
@@ -124,7 +128,7 @@ public sealed class Repairer(Func<byte[], byte[]> query, IGnuPg gpg, TimeProvide
     {
         gpg.RestartAgent();
         if (!gpg.WaitForAgent(AgentWait)) return Failed(AgentNotStarted);
-        return gpg.CardPresent() ? Done("gpg-agent was restarted", cardChecked: true) : Failed(KeyNotFound);
+        return gpg.CardPresent() ? Done("gpg-agent was restarted", cardChecked: true) : Failed(gpg.CardProgramMissing ? NoCardProgram : KeyNotFound);
     }
 
     private bool LookAgain()

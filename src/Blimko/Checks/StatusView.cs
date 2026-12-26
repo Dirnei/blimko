@@ -62,6 +62,7 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
         Rows =
         [
             s is null ? new("YubiKey", "", "Unknown", Bad: true)
+                : s.KeyPresent && s.Problem == Repairer.NoCardProgram ? new("YubiKey", "", "Not usable", Bad: true)
                 : s.KeyPresent ? new("YubiKey", "", s.Problem == Repairer.KeyNotFound ? "Not answering" : "Ready", s.Problem == Repairer.KeyNotFound)
                 : new("YubiKey", s.KeyLastSeen is { } t ? $"Last seen {t.ToLocalTime():HH:mm}" : "", "Not found", Bad: true),
             s is null ? new("GPG agent", "", "Unknown", Bad: true)
@@ -88,6 +89,8 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
         }
         if (s.Repairing is not null)
             return new(Mood.Asleep, "One moment…", "Looking for your key.", "Blimko: repairing the connection to your YubiKey");
+        if (s.Problem == Repairer.NoCardProgram)
+            return new(Mood.Missing, "scdaemon is missing", Doctor.GetCardProgram, "Blimko: scdaemon is missing");
         if (s.Agent == AgentState.NotAnswering)
             return new(Mood.Asleep, "gpg-agent fell asleep", s.Problem is null ? "" : "The automatic repair did not help.", "Blimko: gpg-agent does not answer")
                 { Buttons = [new("Fix it", UserAction.Repair, Primary: true), new("Show details", UserAction.ShowLog)] };

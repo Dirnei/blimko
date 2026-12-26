@@ -23,6 +23,7 @@ public class RepairTests
             if (CardOk.Length > 1) CardOk = CardOk[1..];
             return ok;
         }
+        public bool CardProgramMissing { get; set; }
         public bool WaitForAgent(TimeSpan timeout) => AgentUp;
     }
 
@@ -96,6 +97,25 @@ public class RepairTests
         r.Query(Identities);
         Assert.NotEmpty(_gpg.Calls);
     }
+
+    [Fact]
+    public void Without_scdaemon_nothing_is_restarted()
+    {
+        _gpg.AgentUp = _gpg.CardProgramMissing = true; _gpg.CardOk = [false];
+        var r = Create(NoKeys);
+        var said = new List<RepairResult>();
+        r.Finished += said.Add;
+        Assert.Equal(NoKeys, r.Query(Identities));
+        Assert.Equal(["probe"], _gpg.Calls);
+        Assert.Equal([new(false, Repairer.NoCardProgram)], said);
+    }
+
+    [Theory]
+    [InlineData("gpg:OpenPGP:/usr/bin/gpg\nscdaemon:Smartcards:/usr/lib/gnupg/scdaemon\n", "/usr/lib/gnupg/scdaemon")]
+    [InlineData("scdaemon:Smartcards:C%3a\\Program Files (x86)\\GnuPG\\bin\\scdaemon.exe\r\n", @"C:\Program Files (x86)\GnuPG\bin\scdaemon.exe")]
+    [InlineData("gpg:OpenPGP:/usr/bin/gpg", null)]
+    [InlineData("", null)]
+    public void Path_of_scdaemon_is_read(string components, string? path) => Assert.Equal(path, GnuPg.CardProgramIn(components));
 
     [Fact]
     public void Failed_signature_with_answering_card_is_not_repeated()

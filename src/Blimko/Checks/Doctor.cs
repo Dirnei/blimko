@@ -33,6 +33,8 @@ public sealed record DoctorFacts
     public string AgentConf { get; init; } = "";
     /// <summary>gpg-agent can be reached by Blimko. In Windows that needs its support for PuTTY.</summary>
     public bool SshSupport { get; init; }
+    /// <summary>GnuPG has no scdaemon, which it needs for a YubiKey.</summary>
+    public bool CardProgramMissing { get; init; }
     public bool UsePinWindow { get; init; }
     /// <summary>The PIN program in gpg-agent.conf, or null when there is none.</summary>
     public string? PinProgram { get; init; }
@@ -86,6 +88,9 @@ public static partial class Doctor
                 : new("gpg-agent setting", Verdict.Problem, "gpg-agent's support for PuTTY is off. Blimko needs it.",
                     $"Add the line \"enable-putty-support\" to {f.AgentConf} and choose \"Restart GPG agent\" in Blimko.", Private: true);
 
+        if (f.CardProgramMissing)
+            yield return new("scdaemon", Verdict.Problem, "scdaemon is missing. GnuPG needs it to use a YubiKey.", GetCardProgram);
+
         if (PinSetup.IsOurs(f.PinProgram))
             yield return f.PinProblem is null ? new("PIN window", Verdict.Good, "Blimko asks for the PIN.")
                 : new("PIN window", Verdict.Problem, "gpg-agent asks for the PIN with Blimko's window, which does not work. " + f.PinProblem,
@@ -95,11 +100,12 @@ public static partial class Doctor
 
         yield return f.Bridge is null ? new("Key", Verdict.Note, "Not checked, because the bridge is not running.", "Start Blimko first.")
             : !f.Bridge.KeyPresent ? new("Key", Verdict.Problem, "The YubiKey is not plugged in.", "Plug it in.")
+            : f.CardProgramMissing && f.Keys is null or 0 ? new("Key", Verdict.Note, "Not checked, because scdaemon is missing.", GetCardProgram)
             : f.Keys is null ? new("Key", Verdict.Problem, "gpg-agent does not answer.", "Choose \"Restart GPG agent\" in Blimko.")
             : f.Keys == 0 ? new("Key", Verdict.Problem, "gpg-agent offers no key for SSH.", "Choose \"Restart GPG agent\" in Blimko. If that does not help, the YubiKey may have no authentication key; \"gpg --card-status\" shows it.")
             : new("Key", Verdict.Good, f.Keys == 1 ? "One SSH key is available." : $"{f.Keys} SSH keys are available.");
 
-        yield return f.Touch switch
+        if (!f.CardProgramMissing) yield return f.Touch switch
         {
             Touch.Off => new("Touch", Verdict.Note, "Touch is off for SSH. Once the PIN was entered, programs on this PC can use the key without a tap.",
                 "If you want to confirm every login, switch touch on for the authentication key, for example with YubiKey Manager."),
@@ -121,6 +127,10 @@ public static partial class Doctor
 
     /// <summary>What the user has to install or set before SSH can work. The status page shows everything else.</summary>
     public static Check[] OpenSteps(DoctorFacts f) => [.. Judge(f).Where(c => c.Verdict == Verdict.Problem && c.Name is ("GnuPG" or "gpg-agent setting" or "Git"))];
+
+    /// <summary>Fedora and its relatives have another name for the package than Debian and Ubuntu.</summary>
+    internal static string GetCardProgram => !OperatingSystem.IsLinux() ? "Install GnuPG again."
+        : File.Exists("/usr/bin/dnf") ? "Install the package gnupg2-scdaemon." : "Install the package scdaemon.";
 
     private static string GetGnuPg(string what) =>
         OperatingSystem.IsWindows() ? $"{(what == "Install" ? "Install" : "Install a current")} Gpg4win from https://www.gpg4win.org"
@@ -196,6 +206,7 @@ public static partial class DoctorProbe
             GnuPg = bin is null ? null : await version.ConfigureAwait(false),
             AgentConf = conf,
             SshSupport = OperatingSystem.IsWindows() ? HasPuttySupport(conf) : bin is not null && HasSshSocket(gnuPg),
+            CardProgramMissing = gnuPg.CardProgramMissing,
             UsePinWindow = settings.UsePinWindow,
             PinProgram = pin,
             PinProblem = PinSetup.IsOurs(pin) ? PinSetup.SelfTest(pin!) : null,

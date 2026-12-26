@@ -64,7 +64,6 @@ On Windows, installation and the update between two packages work as before.
 ## Assumed
 
 - The installer on macOS: the test takes the app out of it, because the installer would start it as the user's own Blimko.
-- The YubiKey on Linux: noticing it was only tested with a folder that looks like `/sys/bus/usb/devices`, using it through scdaemon not at all.
 - Wayland desktops, tray icons and the focus of the PIN window on GNOME and KDE. The container only has X11 with a small window manager.
 
 ## Risks / Trade-offs

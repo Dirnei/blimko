@@ -18,7 +18,7 @@ public sealed class TestBridge : IAsyncDisposable, IAgentWindow, IGnuPg, IPinWin
         13 => [0, 0, 0, 13, 14, .. "SIGNATURE-01"u8],
         _ => AgentMessage.FailureReply,
     };
-    public volatile bool AgentRuns = true, CardOk = true;
+    public volatile bool AgentRuns = true, CardOk = true, NoCardProgram;
     public volatile int Pin;
     public System.Collections.Concurrent.ConcurrentDictionary<int, string> PinProcesses = new();
     public Action OnClosePin = () => { };
@@ -68,6 +68,7 @@ public sealed class TestBridge : IAsyncDisposable, IAgentWindow, IGnuPg, IPinWin
     void IGnuPg.RestartAgent() { OnRestart(); Interlocked.Increment(ref Restarts); AgentRuns = LaunchWorks; }
     void IGnuPg.RestartScdaemon() { }
     bool IGnuPg.CardPresent() => CardOk;
+    bool IGnuPg.CardProgramMissing => NoCardProgram;
     bool IGnuPg.WaitForAgent(TimeSpan t) => AgentRuns;
     int? IPinWindow.Find() => Pin == 0 ? null : Pin;
     void IPinWindow.Close(int process) { (Pin, ClosedPin) = (0, process); OnClosePin(); }
@@ -113,6 +114,17 @@ public class BridgeTests
         answer.Set();
         await Task.WhenAll(one, two);
         Assert.Empty((await Open())!);
+    }
+
+    [Fact]
+    public async Task Missing_scdaemon_is_known_without_a_login_and_forgotten_once_it_is_there()
+    {
+        await using var b = new TestBridge { NoCardProgram = true, CardOk = false };
+        await b.State(s => s.Problem == Repairer.NoCardProgram);
+        Assert.Equal(Repairer.NoCardProgram, (await b.Send(new(ControlMessage.Repair))).Text);
+        await b.State(s => s.Problem == Repairer.NoCardProgram);
+        b.NoCardProgram = false;
+        await b.State(s => s.Problem is null);
     }
 
     [Fact]

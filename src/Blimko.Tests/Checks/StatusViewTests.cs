@@ -37,6 +37,15 @@ public class StatusViewTests
         Assert.Contains(View(Ready with { Agent = AgentState.NotAnswering }).Buttons, b => b is { Label: "Fix it", Action: UserAction.Repair });
 
     [Fact]
+    public void Missing_scdaemon_comes_before_the_missing_key()
+    {
+        var v = View(new BridgeState { Problem = Repairer.NoCardProgram });
+        Assert.Equal(("scdaemon is missing", Doctor.GetCardProgram), (v.Title, v.Text));
+        Assert.Empty(v.Buttons); // a repair does not help
+        Assert.True(View(Ready with { Problem = Repairer.NoCardProgram }).Rows[0].Bad);
+    }
+
+    [Fact]
     public void Cancelling_is_only_offered_while_the_pin_window_is_open()
     {
         Assert.Contains(View(Ready with { Waiting = Waiting }).Buttons, b => b.Action == UserAction.CancelRequest);
@@ -128,7 +137,7 @@ public class StatusViewTests
     [Fact]
     public void Texts_are_short()
     {
-        BridgeState?[] states = [Ready, new(), null, Ready with { Problem = "x" }, Ready with { Agent = AgentState.NotAnswering, Problem = "x" }, Ready with { Agent = AgentState.NotRunning }, Ready with { Repairing = "x" }];
+        BridgeState?[] states = [Ready, new(), null, Ready with { Problem = "x" }, Ready with { Problem = Repairer.NoCardProgram }, Ready with { Agent = AgentState.NotAnswering, Problem = "x" }, Ready with { Agent = AgentState.NotRunning }, Ready with { Repairing = "x" }];
         foreach (var v in states.SelectMany(s => new[] { View(s), StatusView.From(s, [], otherAgent: true) }).Append(StatusView.From(null, [], incompatible: true)))
         {
             Assert.InRange(v.Text.Length, 0, 45);

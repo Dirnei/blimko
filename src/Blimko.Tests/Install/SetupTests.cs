@@ -226,6 +226,14 @@ public class DoctorTests
     }
 
     [Fact]
+    public void Missing_scdaemon_is_the_only_problem_named()
+    {
+        var checks = Doctor.Judge(Good with { CardProgramMissing = true, Keys = 0, Touch = Touch.Unknown }).ToArray();
+        Assert.Equal(("scdaemon", Doctor.GetCardProgram), checks.Where(c => c.Verdict == Verdict.Problem).Select(c => (c.Name, c.NextStep)).Single());
+        Assert.DoesNotContain(checks, c => c.NextStep?.Contains("Restart") == true || c.Name == "Touch");
+    }
+
+    [Fact]
     public void Touch_off_explains_what_that_means() => Assert.Contains("without a tap", Get(Good with { Touch = Touch.Off }, "Touch").Text);
 
     [Fact]

@@ -187,7 +187,8 @@ public sealed class Bridge
         {
             _repairing = null;
             _agentFailed = !result.Ok && result.Message == Repairer.AgentNotStarted;
-            _problem = result.Ok ? null : _problem ?? result.Message;
+            // Look finds out by itself whether scdaemon is missing, and when it is there again.
+            _problem = result.Ok || result.Message == Repairer.NoCardProgram ? null : _problem ?? result.Message;
         }
         Add(new(EntryKind.Repair, _parts.Time.GetUtcNow()) { Detail = result.Message, Result = result.Ok ? EntryResult.Ok : EntryResult.Failed });
         LookNow();
@@ -256,6 +257,7 @@ public sealed class Bridge
     {
         var waiting = _requests.Waiting();
         var exists = _parts.Agent.Exists;
+        var noCards = _parts.GnuPg.CardProgramMissing;
         var now = _parts.Time.GetUtcNow();
         lock (_lock)
         {
@@ -266,7 +268,7 @@ public sealed class Bridge
                 KeyPresent = _keyPresent, KeyLastSeen = _keyLastSeen,
                 // During its repair a request does not wait for the user, unless a PIN window is open.
                 Waiting = _repairing is not null && waiting is { Pin: false } ? null : waiting,
-                Repairing = _repairing, Problem = _problem, WslSystems = _wslSystems,
+                Repairing = _repairing, Problem = noCards ? Repairer.NoCardProgram : _problem, WslSystems = _wslSystems,
             };
         }
     }

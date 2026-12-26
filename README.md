@@ -21,7 +21,7 @@ To use it in WSL, switch your system on in Blimko's settings.
 
 ## Linux
 
-You need GnuPG, systemd and FUSE (package `fuse3`).
+You need GnuPG, its package `scdaemon` (Fedora: `gnupg2-scdaemon`), systemd and FUSE (package `fuse3`).
 
 Download `Blimko.AppImage` from the [latest release](https://github.com/Dirnei/blimko/releases/latest), make it executable and run it.
 

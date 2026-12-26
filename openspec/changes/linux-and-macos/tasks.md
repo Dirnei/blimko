@@ -14,6 +14,7 @@
 - [x] 2.4 Install, start at sign-in, restart after a crash, stop and uninstall with systemd, verified in the container, including unchanged shell files
 - [x] 2.5 Make `status` and `doctor` fit the system and verify that no text mentions Windows
 - [x] 2.6 Replace the block in the shell files by one line that loads `env.sh`, on Linux, macOS and in WSL, verified in the container and in WSL, including old blocks
+- [x] 2.7 Say in the app, `status` and `doctor` that scdaemon is missing, verified in the container without it
 
 ## 3. App and PIN window on Linux
 
@@ -31,5 +32,5 @@
 
 - [x] 5.1 Run all tests on Windows again and the ones that fit on Linux
 - [x] 5.2 Extend workflows, checksums, release notes and README to Linux, verified by a run on GitHub (needs a push)
-- [ ] 5.3 Test with the YubiKey on a Linux desktop (needs the user and the key)
+- [x] 5.3 Test with the YubiKey on a Linux desktop (needs the user and the key)
 - [ ] 5.4 Decide about Apple's signature (needs the user)

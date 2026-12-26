@@ -92,6 +92,35 @@ public sealed partial class GnuPg(string? bin, Action<string> log) : IGnuPg
         LaunchAgent();
     }
 
+    private string? _cardProgram;
+    private bool _cardProgramMissing;
+    private DateTime _lookedForCardProgram;
+
+    /// <summary>Many Linux systems have scdaemon in a package of its own, and without it gpg-agent never sees a key.</summary>
+    public bool CardProgramMissing
+    {
+        get
+        {
+            if (File.Exists(_cardProgram)) return false;
+            // An update of GnuPG can move it, so GnuPG is asked again, but not every second.
+            if (DateTime.UtcNow - _lookedForCardProgram < TimeSpan.FromSeconds(5)) return _cardProgramMissing;
+            _lookedForCardProgram = DateTime.UtcNow;
+            _cardProgram = bin is null ? null : CardProgramIn(Tool.Run(Path.Combine(bin, Here.Exe("gpgconf")), ["--list-components"], TimeSpan.FromSeconds(3)).Output);
+            return _cardProgramMissing = _cardProgram is not null && !File.Exists(_cardProgram) && !NamesCardProgram(Folder("homedir"));
+        }
+    }
+
+    /// <summary>GnuPG names the path even when nothing is there.</summary>
+    internal static string? CardProgramIn(string components) =>
+        components.Split('\n').Select(l => l.Trim().Split(':')).FirstOrDefault(p => p is ["scdaemon", _, not "", ..]) is { } parts ? Uri.UnescapeDataString(parts[2]) : null;
+
+    /// <summary>Whether the user has set another program.</summary>
+    private static bool NamesCardProgram(string? home)
+    {
+        try { return home is not null && File.ReadLines(Path.Combine(home, "gpg-agent.conf")).Any(l => l.Trim().TrimStart('-').StartsWith("scdaemon-program")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     public bool CardPresent()
     {
         var r = Run("gpg-connect-agent", "scd serialno", "/bye");
