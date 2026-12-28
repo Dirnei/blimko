@@ -38,12 +38,18 @@ public sealed class FolderSource(string folder) : IReleaseSource
 }
 
 /// <summary>Finds and downloads new versions. It installs nothing.</summary>
-public sealed class Updater(IReleaseSource source, IReadOnlyCollection<byte[]> keys, Version installed)
+/// <param name="installed">For example 1.2.0 or 1.2.0-test.1.</param>
+public sealed class Updater(IReleaseSource source, IReadOnlyCollection<byte[]> keys, string installed)
 {
     private const int MaxText = 256 * 1024;
     private const long MaxPackage = 1L << 30;
 
-    public Version Installed => installed;
+    private readonly Version _number = Release.ParseVersion(installed.Split('-')[0]) ?? throw new ArgumentException("Not a version: " + installed, nameof(installed));
+
+    public string Installed => installed;
+
+    /// <summary>The stable version comes after its test versions, which have the same number.</summary>
+    private bool IsNewer(Version version) => version > _number || (version == _number && installed.Contains('-'));
 
     /// <summary>Returns the newest release, or null when it is not newer than the installed version.</summary>
     /// <exception cref="UpdateException"/>
@@ -52,7 +58,7 @@ public sealed class Updater(IReleaseSource source, IReadOnlyCollection<byte[]> k
         try
         {
             var release = Release.Read(await ReadAsync(null, Release.Checksums, ct).ConfigureAwait(false), await ReadAsync(null, Release.Signature, ct).ConfigureAwait(false), keys);
-            if (release.Version <= installed) return null;
+            if (!IsNewer(release.Version)) return null;
             var notes = await ReadAsync(release.Version, Release.NotesFile, ct).ConfigureAwait(false);
             release.Check(Release.NotesFile, new MemoryStream(notes));
             release.Notes = System.Text.Encoding.UTF8.GetString(notes);
@@ -65,7 +71,7 @@ public sealed class Updater(IReleaseSource source, IReadOnlyCollection<byte[]> k
     /// <exception cref="UpdateException"/>
     public async Task<string> DownloadAsync(Release release, string package, string folder, Action<int>? progress = null, CancellationToken ct = default)
     {
-        if (release.Version <= installed) throw new UpdateException("The update is not newer than the installed version.");
+        if (!IsNewer(release.Version)) throw new UpdateException("The update is not newer than the installed version.");
         var file = Path.Combine(folder, package);
         try
         {

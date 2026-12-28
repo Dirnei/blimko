@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using Blimko.Ssh;
 
 namespace Blimko;
@@ -11,7 +12,8 @@ public sealed class Log(string file, string program, long maxBytes = 512 * 1024)
 {
     private readonly Lock _lock = new();
 
-    public static string Version { get; } = typeof(Log).Assembly.GetName().Version!.ToString(3);
+    /// <summary>For example 1.3.0, or 1.3.0-test.1 for a test version.</summary>
+    public static string Version { get; } = typeof(Log).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
     public void Write(string text)
     {

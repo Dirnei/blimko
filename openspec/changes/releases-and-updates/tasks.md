@@ -27,6 +27,7 @@
 - [x] 4.4 Add the curious mood to the tray order and verify that urgent states come first
 - [x] 4.5 Implement replacing the bridge, commands and WSL helper, and verify with an open request, running relays and a bridge that does not start
 - [x] 4.6 Add an automated test that updates between two real packages and verify that SSH answers again within 10 seconds
+- [x] 4.7 Offer a test version the stable version with the same number, and verify with unit tests and an update between two real packages
 
 ## 5. Publishing
 

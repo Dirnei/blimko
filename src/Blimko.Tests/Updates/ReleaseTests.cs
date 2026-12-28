@@ -67,7 +67,7 @@ public sealed class ReleaseTests(ReleaseKeys keys) : IClassFixture<ReleaseKeys>,
         _online[Release.Signature] = keys.Sign(_online[Release.Checksums], key);
     }
 
-    private Updater Updater(string installed = "1.2.0") => new(this, keys.Trusted, new(installed));
+    private Updater Updater(string installed = "1.2.0") => new(this, keys.Trusted, installed);
     private static async Task NotVerified(Func<Task> action) => Assert.Equal(Release.NotVerified, (await Assert.ThrowsAsync<UpdateException>(action)).Message);
 
     [Theory]
@@ -78,8 +78,28 @@ public sealed class ReleaseTests(ReleaseKeys keys) : IClassFixture<ReleaseKeys>,
         Publish("1.3.0", key);
         var r = (await Updater().LookAsync())!;
         Assert.Equal((new Version(1, 3, 0), "Notes"), (r.Version, r.Notes));
-        Assert.Equal("https://github.com/Dirnei/blimko/compare/v1.2.0...v1.3.0", r.ChangesSince(new(1, 2, 0)));
+        Assert.Equal("https://github.com/Dirnei/blimko/compare/v1.2.0...v1.3.0", r.ChangesSince("1.2.0"));
         Assert.Equal([1, 2, 3], File.ReadAllBytes(await Updater().DownloadAsync(r, Package, _folder)));
+    }
+
+    [Fact]
+    public async Task Test_version_gets_its_stable_version()
+    {
+        Publish("1.3.0");
+        var updater = Updater("1.3.0-test.2");
+        var r = (await updater.LookAsync())!;
+        Assert.Equal(new Version(1, 3, 0), r.Version);
+        Assert.Equal("https://github.com/Dirnei/blimko/compare/v1.3.0-test.2...v1.3.0", r.ChangesSince(updater.Installed));
+        Assert.True(File.Exists(await updater.DownloadAsync(r, Package, _folder)));
+    }
+
+    [Fact]
+    public async Task Test_version_gets_no_older_version()
+    {
+        Publish("1.2.0");
+        Assert.Null(await Updater("1.3.0-test.1").LookAsync());
+        var r = (await Updater("1.1.0").LookAsync())!;
+        await Assert.ThrowsAsync<UpdateException>(() => Updater("1.3.0-test.1").DownloadAsync(r, Package, _folder));
     }
 
     [Fact]

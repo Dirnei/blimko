@@ -17,6 +17,17 @@ Blimko SHALL look for a new version once a day and on request. The user SHALL be
 - **WHEN** Blimko cannot connect to GitHub
 - **THEN** SSH works as usual and Blimko shows no error message
 
+### Requirement: Test versions
+Blimko SHALL show the complete name of a test version, such as 1.3.0-test.1. A test version SHALL get stable versions as updates, also the one with the same number. Blimko MUST NOT offer a test version as an update.
+
+#### Scenario: Stable version of the same number
+- **WHEN** 1.3.0-test.1 is installed and 1.3.0 is available
+- **THEN** Blimko offers 1.3.0
+
+#### Scenario: Older stable version
+- **WHEN** 1.3.0-test.1 is installed and the latest stable version is 1.2.0
+- **THEN** Blimko offers no update
+
 ### Requirement: Show what is new
 Blimko SHALL show an available version with its release notes and a link to the changes between the installed and the new version on GitHub. The tray SHALL use the curious mood if no other state is more important.
 

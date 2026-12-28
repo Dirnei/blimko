@@ -57,7 +57,8 @@ try {
     }
     if (-not $Built) { $Built = Build '0.1.0' }
     $Built = (Resolve-Path $Built).Path
-    $versions = @((Get-Version "$Built\app\BlimkoApp.exe"), '99.0.0')
+    $first = Get-Version "$Built\app\BlimkoApp.exe"
+    $versions = @($first, $(if ($first -like '*-*') { $first -replace '-.*' } else { '99.0.0' })) # a test version gets its stable version
     $Old = "$dir\old"; $New = "$dir\new"
     foreach ($p in @($Built, $versions[0], $Old), @((Build $versions[1]), $versions[1], $New)) {
         & "$root\pack.ps1" -Programs $p[0] -Version $p[1] -Output $p[2] -PackageId $id | Out-Null
@@ -90,8 +91,11 @@ try {
     Assert (Wait-For { [Threading.EventWaitHandle]::TryOpenExisting('Local\BlimkoApp-uptest-update', [ref]$script:event) } 20) 'the app runs'
 
     # The user presses "Update now"
+    # The first app must be gone before the settings change. Otherwise it can look for updates itself, and the next app does not look again on the same day.
+    $script:event.Dispose()
+    Get-Process BlimkoApp | Where-Object Path -like "$app\*" | Stop-Process -Force
+    Assert (Wait-For { -not (Get-Process BlimkoApp -ErrorAction Ignore | Where-Object Path -like "$app\*") } 10) 'the first app ended'
     Set-Content "$data\settings.json" ((Get-Content "$data\settings.json" -Raw) -replace '"lookForUpdates":\s*false', '"lookForUpdates":true')
-    Get-Process BlimkoApp | Where-Object Path -like "$app\*" | Stop-Process -Force # it reads the settings when it starts
     Start-Process "$app\current\BlimkoApp.exe" '--background'
     Assert (Wait-For { $script:event = $null; (Get-Process BlimkoApp -ErrorAction Ignore | Where-Object Path -like "$app\*") -and [Threading.EventWaitHandle]::TryOpenExisting('Local\BlimkoApp-uptest-update', [ref]$script:event) } 20) 'the app runs again'
     Start-Sleep 2
@@ -111,7 +115,7 @@ try {
     Assert ((Get-Version "$app\current\BlimkoApp.exe") -eq $versions[1]) "the app is $($versions[1])"
     Assert (Wait-For { Test-Task } 5) 'the task still exists'
     Assert ((Get-ItemProperty "$registry\Environment").SSH_AUTH_SOCK -eq 'someone-else') 'SSH_AUTH_SOCK is still unchanged'
-    Assert (Wait-For { $h = Get-Content "$data\activity.jsonl" -Raw; $h.Contains("Version $($versions[0] -replace '-.*')") -and $h.Contains("Version $($versions[1])") } 5) 'the history was kept'
+    Assert (Wait-For { $h = Get-Content "$data\activity.jsonl" -Raw; $h.Contains("Version $($versions[0])`"") -and $h.Contains("Version $($versions[1])`"") } 5) 'the history was kept'
     Assert ((Get-Content "$data\settings.json" -Raw) -match '"notifications":\s*false') 'the settings were kept'
 
     # Uninstall as the Windows settings do

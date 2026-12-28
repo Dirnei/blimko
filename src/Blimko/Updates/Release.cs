@@ -56,7 +56,7 @@ public sealed partial class Release
         if (!_files.TryGetValue(name, out var expected) || Convert.ToHexStringLower(SHA256.HashData(content)) != expected) throw new UpdateException(NotVerified);
     }
 
-    public string ChangesSince(Version installed) => $"{Project}/compare/v{installed.ToString(3)}...v{Version.ToString(3)}";
+    public string ChangesSince(string installed) => $"{Project}/compare/v{installed}...v{Version.ToString(3)}";
 
     [GeneratedRegex(@"\A[0-9a-f]{64}  [A-Za-z0-9._-]+\z")]
     private static partial Regex Line();

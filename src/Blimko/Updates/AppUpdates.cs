@@ -8,7 +8,7 @@ namespace Blimko.Updates;
 /// <summary>Blimko finds and checks a new version itself. Velopack only gets a package whose signature was valid.</summary>
 public sealed class AppUpdates(Instance instance, Action quit, Log log) : IUpdates
 {
-    private readonly Updater _updater = new(Source(instance), Keys(instance), Release.ParseVersion(Log.Version)!);
+    private readonly Updater _updater = new(Source(instance), Keys(instance), Log.Version);
     private Release? _found;
 
     // Only test instances can get their updates from somewhere else.
