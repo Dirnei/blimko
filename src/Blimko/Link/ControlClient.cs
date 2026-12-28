@@ -63,7 +63,9 @@ public sealed class ControlClient(string pipeName) : IAsyncDisposable
     public static async Task<WaitingRequest[]?> OpenRequestsAsync(string pipeName, TimeSpan timeout, int? process) =>
         (await AskAsync(pipeName, new(ControlMessage.OpenRequests) { Process = process }, timeout).ConfigureAwait(false))?.Requests;
 
-    public static Task PromptClosedAsync(string pipeName, TimeSpan timeout, int process) => AskAsync(pipeName, new(ControlMessage.PromptClosed) { Process = process }, timeout);
+    /// <param name="cancelled">The request that the user cancelled in the window, or null.</param>
+    public static Task PromptClosedAsync(string pipeName, TimeSpan timeout, int process, long? cancelled = null) =>
+        AskAsync(pipeName, new(ControlMessage.PromptClosed) { Process = process, RequestId = cancelled }, timeout);
 
     private static async Task<ControlMessage?> AskAsync(string pipeName, ControlMessage message, TimeSpan timeout)
     {

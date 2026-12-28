@@ -43,7 +43,7 @@ public sealed record ControlMessage(string Type)
     public const string Repair = "repair", Cancel = "cancel", ClearHistory = "clearHistory", ReloadSettings = "reloadSettings", Quit = "quit";
     /// <summary>The PIN window in Process opens and wants to know all open signature requests. The result has them in Requests.</summary>
     public const string OpenRequests = "openRequests";
-    /// <summary>The PIN window in Process has closed.</summary>
+    /// <summary>The PIN window in Process has closed. RequestId is the request that the user cancelled there, if any.</summary>
     public const string PromptClosed = "promptClosed";
     /// <summary>Only accepted by test instances.</summary>
     public const string Crash = "crash";

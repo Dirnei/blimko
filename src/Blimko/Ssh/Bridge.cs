@@ -221,6 +221,7 @@ public sealed class Bridge
                     if (m.Process is { } opened) { _pins.Opened(opened); LookNow(); }
                     return done with { Requests = open };
                 case ControlMessage.PromptClosed:
+                    if (m.RequestId is { } cancelled) _requests.WasCancelled(cancelled);
                     if (m.Process is { } closed) { _pins.Closed(closed); LookNow(); }
                     return done;
                 case ControlMessage.ClearHistory:

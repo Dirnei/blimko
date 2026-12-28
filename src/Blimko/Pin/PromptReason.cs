@@ -18,17 +18,28 @@ public sealed class PromptReason(Func<Prompt, PromptText, CancellationToken, Pro
     {
         // A report that the previous window closed must not arrive after this one opened.
         WaitUntilReported();
-        try { return show(prompt, Explain(prompt), stop); }
+        long? cancelled = null;
+        try
+        {
+            var (text, request) = Explain(prompt);
+            var answer = show(prompt, text, stop);
+            // The window also ends as cancelled when gpg-agent is gone. That was not the user.
+            if (prompt.Kind == PromptKind.Pin && answer.Result == PromptResult.Cancelled && !stop.IsCancellationRequested) cancelled = request;
+            return answer;
+        }
         finally
         {
             // gpg-agent should not have to wait for the bridge.
-            if (controlPipe is not null) _closing = Task.Run(() => ControlClient.PromptClosedAsync(controlPipe, Limit, Environment.ProcessId));
+            if (controlPipe is not null) _closing = Task.Run(() => ControlClient.PromptClosedAsync(controlPipe, Limit, Environment.ProcessId, cancelled));
+            // But the bridge must know that the user cancelled before gpg-agent lets the request fail.
+            if (cancelled is not null) WaitUntilReported();
         }
     }
 
     public void WaitUntilReported() => _closing.Wait(2 * Limit);
 
-    private PromptText Explain(Prompt prompt)
+    /// <summary>Also returns the request that needs the PIN, or null when that is not certain.</summary>
+    private (PromptText Text, long? Request) Explain(Prompt prompt)
     {
         var others = Task.Run(() =>
         {
@@ -36,6 +47,7 @@ public sealed class PromptReason(Func<Prompt, PromptText, CancellationToken, Pro
             catch (Exception) { return true; } // not known, so nothing is certain
         });
         var requests = controlPipe is null ? null : ControlClient.OpenRequestsAsync(controlPipe, Limit, Environment.ProcessId).GetAwaiter().GetResult();
-        return PromptText.From(prompt, requests, !others.Wait(Limit) || others.Result);
+        var uncertain = !others.Wait(Limit) || others.Result;
+        return (PromptText.From(prompt, requests, uncertain), !uncertain && requests is [var only] ? only.Id : null);
     }
 }

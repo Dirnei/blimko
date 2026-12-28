@@ -325,6 +325,27 @@ public class BridgeTests
         await login;
     }
 
+    [Theory]
+    [InlineData(PromptResult.Cancelled, PromptKind.Pin, false, EntryResult.Cancelled)]
+    [InlineData(PromptResult.TimedOut, PromptKind.Pin, false, EntryResult.Failed)]
+    [InlineData(PromptResult.Cancelled, PromptKind.Confirm, false, EntryResult.Failed)] // for example "insert the card"
+    [InlineData(PromptResult.Cancelled, PromptKind.Pin, true, EntryResult.Failed)] // the PIN can be for another program
+    public async Task Login_cancelled_in_the_pin_window_is_not_a_failure(PromptResult pressed, PromptKind kind, bool others, EntryResult expected)
+    {
+        await using var b = new TestBridge();
+        b.PinProcesses[Environment.ProcessId] = "blimko-pin.exe";
+        var window = new PromptReason((_, _, _) => new(pressed), b.Instance.ControlPipe, () => others);
+        b.OnQuery = m =>
+        {
+            if (m[4] != 13) return TestBridge.OneKey;
+            window.Ask(new() { Kind = kind, Description = "Please unlock the card", Label = "PIN" }, default);
+            return AgentMessage.FailureReply; // at once, as gpg-agent does
+        };
+        await using var c = b.Connect();
+        Assert.Equal(AgentMessage.FailureReply, await TestBridge.Ask(c, Login));
+        Assert.Equal(expected, b.Entries.Last(e => e.Kind == EntryKind.Login).Result);
+    }
+
     [Fact]
     public void Report_of_a_crashed_or_foreign_program_does_not_count()
     {

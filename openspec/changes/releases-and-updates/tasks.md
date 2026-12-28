@@ -28,6 +28,7 @@
 - [x] 4.5 Implement replacing the bridge, commands and WSL helper, and verify with an open request, running relays and a bridge that does not start
 - [x] 4.6 Add an automated test that updates between two real packages and verify that SSH answers again within 10 seconds
 - [x] 4.7 Offer a test version the stable version with the same number, and verify with unit tests and an update between two real packages
+- [x] 4.8 Show a login that the user cancels in the PIN window as stopped, and verify with unit tests that let gpg-agent answer at once
 
 ## 5. Publishing
 
