@@ -146,7 +146,7 @@ public sealed class Bridge
                 else if (entry.Result == EntryResult.Failed && !_keyPresent)
                 {
                     _problem ??= Repairer.KeyNotFound;
-                    entry = entry with { Detail = "The YubiKey was not found" };
+                    entry = entry with { Detail = "Blimko did not find the YubiKey" };
                 }
             }
             Add(entry);
@@ -215,7 +215,7 @@ public sealed class Bridge
                     return done with { Ok = result.Ok, Text = result.Message };
                 case ControlMessage.Cancel:
                     return m.RequestId is { } id && _requests.Cancel(id) ? done
-                        : done with { Ok = false, Text = "The request is not waiting for a PIN any more." };
+                        : done with { Ok = false, Text = "The request does not wait for a PIN now." };
                 case ControlMessage.OpenRequests:
                     var open = _requests.Open();
                     if (m.Process is { } opened) { _pins.Opened(opened); LookNow(); }

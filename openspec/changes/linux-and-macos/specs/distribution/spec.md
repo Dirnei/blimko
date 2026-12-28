@@ -11,7 +11,7 @@ Each release SHALL offer an AppImage for 64-bit Linux and an app for Macs with A
 
 #### Scenario: Update on Linux
 - **WHEN** the user installs an update
-- **THEN** the AppImage is replaced after its signature was checked, and the bridge follows as on Windows
+- **THEN** Blimko checks the signature and replaces the AppImage. Then it updates the bridge as on Windows
 
 #### Scenario: First start and update on macOS
 - **WHEN** the user opens the installer and later installs an update

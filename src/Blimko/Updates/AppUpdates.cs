@@ -36,7 +36,7 @@ public sealed class AppUpdates(Instance instance, Action quit, Log log) : IUpdat
     {
         if (_found is not { } release || release.Version != offer.Version) throw new UpdateException("Look for updates again.");
         var manager = Manager(new NoSource());
-        if (!manager.IsInstalled) throw new UpdateException("This Blimko was built from source. Download Blimko from GitHub.");
+        if (!manager.IsInstalled) throw new UpdateException("This Blimko is a build from source. Download Blimko from GitHub.");
 
         var folder = Path.Combine(instance.DataFolder, "update");
         try
@@ -47,7 +47,7 @@ public sealed class AppUpdates(Instance instance, Action quit, Log log) : IUpdat
             manager = Manager(new CheckedFile(file));
             await manager.DownloadUpdatesAsync(new UpdateInfo(package, false));
 
-            progress("Waiting for open logins…");
+            progress("Blimko waits for open logins…");
             if (!await Task.Run(() => ProgramUpdate.WaitUntilIdleAsync(instance, TimeSpan.FromMinutes(2)))) throw new UpdateException("Postponed. A login is still open.");
             log.Write($"installing {release.Version.ToString(3)}");
             manager.WaitExitThenApplyUpdates(package, silent: true, restart: true, ["--background", .. OperatingSystem.IsWindows() ? [] : instance.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)]);

@@ -58,16 +58,16 @@ public sealed class WslSetup(Instance instance, IWslHost host)
         if (!r.Ok)
         {
             Undo();
-            return new(false, "The helper could not be copied. " + r.Output, []);
+            return new(false, "Blimko could not copy its helper. " + r.Output, []);
         }
 
         r = host.Run(system, $"\"{Folder}/blimko-wsl\" install '{instance.CliExe.Replace("'", "'\\''")}' {instance.Arguments}");
         if (!r.Ok)
         {
             Undo();
-            return new(false, r.ExitCode is 126 or 127 ? "Blimko's helper does not run on this system. It needs a 64-bit Linux with glibc 2.31 or later." : "Setting it up failed. " + r.Output, []);
+            return new(false, r.ExitCode is 126 or 127 ? "Blimko's helper does not run on this system. It needs a 64-bit Linux with glibc 2.31 or later." : "The setup failed. " + r.Output, []);
         }
-        return new(true, "Open a new shell to use it.", Warnings(r.Output));
+        return new(true, "Open a new shell to use Blimko.", Warnings(r.Output));
 
         // Nobody would remove it later, because the system does not count as switched on. A failed update stays.
         void Undo()
@@ -78,16 +78,16 @@ public sealed class WslSetup(Instance instance, IWslHost host)
 
     public WslResult SwitchOff(string system)
     {
-        if (!host.Systems().Contains(system)) return new(true, "The system does not exist any more.", []);
+        if (!host.Systems().Contains(system)) return new(true, "The system does not exist.", []);
         // The helper removes its shell entries first. Without a helper there is nothing to remove.
         var r = host.Run(system, $"[ ! -x \"{Folder}/blimko-wsl\" ] || \"{Folder}/blimko-wsl\" uninstall");
-        return r.Ok ? new(true, "", []) : new(false, "Removing it failed. " + r.Output, []);
+        return r.Ok ? new(true, "", []) : new(false, "The removal failed. " + r.Output, []);
     }
 
     /// <summary>Changes nothing.</summary>
     public WslResult Check(string system)
     {
-        if (!host.Systems().Contains(system)) return new(false, "The system does not exist any more.", []);
+        if (!host.Systems().Contains(system)) return new(false, "The system does not exist.", []);
         var r = host.Run(system, $"\"{Folder}/blimko-wsl\" check");
         return new(r.Ok, r.Ok ? "" : string.Join(' ', r.Output.Split('\n').Where(l => !l.StartsWith(WarningPrefix)).Select(l => l.Trim())), Warnings(r.Output));
     }

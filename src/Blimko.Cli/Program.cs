@@ -13,12 +13,12 @@ var usage = $"""
 
       blimko install     Install or update Blimko for you and start it
           --replace-ssh-auth-sock   Let SSH use Blimko even if it uses another agent now
-          --keep-ssh-auth-sock      Leave SSH_AUTH_SOCK alone if it is set
+          --keep-ssh-auth-sock      Do not change SSH_AUTH_SOCK if it is set
       blimko uninstall   Stop and remove Blimko
       blimko start       Start Blimko again after Quit
       blimko stop        Stop Blimko until the next sign-in
       blimko status      Show whether SSH can use your YubiKey
-      blimko doctor      Look for problems and say how to fix them
+      blimko doctor      Find problems and show how to fix them
     """;
 
 // One program in several roles, each a process of its own. The file name decides, because gpg-agent starts its PIN program
@@ -97,7 +97,7 @@ static async Task<int> StartAsync(Instance instance)
     Starter.StartBridge(instance);
     Starter.StartApp(instance);
     return await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(10)) is null
-        ? Say($"The bridge did not start. The reason may be in {instance.LogFile}", 1) : Say("Blimko is running.", 0);
+        ? Say($"The bridge did not start. Look for the reason in {instance.LogFile}", 1) : Say("Blimko is running.", 0);
 }
 
 // The setup program runs this. It ends every app in its folder before it is done.

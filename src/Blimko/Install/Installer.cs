@@ -21,14 +21,14 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         if (_registration.Obstacle is { } obstacle) { say(obstacle); return false; }
         if (instance.HasSetup && !isHere)
         {
-            say("Blimko was installed with its setup program. Uninstall it first, or use the setup program of the other version.");
+            say("The setup program installed this Blimko. Uninstall it first, or use the setup program of the other version.");
             return false;
         }
         string[] needed = [.. new[] { "blimko", "blimko-bridge", "blimko-pin" }.Select(f => Path.Combine("bin", Here.Exe(f))), .. instance.HasSetup ? Array.Empty<string>() : [Path.Combine("app", Here.Exe("BlimkoApp"))]];
         foreach (var f in needed)
             if (!File.Exists(Path.Combine(source, f)))
             {
-                say($"{Path.Combine(source, f)} is missing. Run install from the complete Blimko folder.");
+                say($"{Path.Combine(source, f)} is missing. Run the installation from the complete Blimko folder.");
                 return false;
             }
 
@@ -48,7 +48,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         Starter.StartBridge(instance);
         if (await ControlClient.GetStateAsync(instance.ControlPipe, TimeSpan.FromSeconds(10)).ConfigureAwait(false) is null)
         {
-            say($"The bridge did not start. The reason may be in {instance.LogFile}");
+            say($"The bridge did not start. Look for the reason in {instance.LogFile}");
             return false;
         }
         Starter.StartApp(instance);
@@ -143,7 +143,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         }
         catch when (isUpdate)
         {
-            say("The update failed, so the version that was there is started again.");
+            say("The update failed. The previous version starts again.");
             _registration.SetAutostart(settings.StartWithWindows);
             Starter.StartBridge(instance);
             Starter.StartApp(instance);
@@ -167,12 +167,12 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         if (OperatingSystem.IsWindows() && now == instance.OldAgentPipePath)
         {
             settings = _registration.UseForSsh(settings);
-            say("Blimko's address for SSH has changed. Programs that are already open have to be restarted, terminals too.");
+            say("Blimko's address for SSH is different now. Restart all open programs and terminals.");
             return settings;
         }
         if (!string.IsNullOrEmpty(now))
         {
-            var yes = ask($"SSH_AUTH_SOCK is set to {now}, so SSH uses another agent.\nLet SSH use Blimko instead? \"blimko uninstall\" brings the old value back.");
+            var yes = ask($"SSH_AUTH_SOCK is set to {now}. SSH uses another agent.\nDo you want SSH to use Blimko? \"blimko uninstall\" sets the old value again.");
             if (yes != true)
             {
                 say($"""
@@ -180,13 +180,13 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
                       {(OperatingSystem.IsWindows() ? $"In one PowerShell window:  $env:SSH_AUTH_SOCK = '{instance.AgentPipePath}'" : $"In one terminal:  export SSH_AUTH_SOCK='{instance.AgentPipePath}'")}
                       For one server, in {(OperatingSystem.IsWindows() ? @".ssh\config" : "~/.ssh/config")}:  IdentityAgent {(instance.AgentPipePath.Contains(' ') ? $"\"{instance.AgentPipePath}\"" : instance.AgentPipePath)}
                     """);
-                if (yes is null) say("To switch without a question, run: blimko install --replace-ssh-auth-sock");
+                if (yes is null) say("To change this without a question, run: blimko install --replace-ssh-auth-sock");
                 settings.Save(instance);
                 return settings;
             }
         }
         settings = _registration.UseForSsh(settings);
-        say("SSH uses Blimko now. Programs that are already open have to be restarted, terminals too.");
+        say("SSH uses Blimko now. Restart all open programs and terminals.");
         return settings;
     }
 
@@ -199,7 +199,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         foreach (var name in settings.WslSystems)
         {
             var r = new WslSetup(instance, wsl).SwitchOff(name);
-            say(r.Ok ? $"Removed from {name}." : $"{name}: {r.Message}");
+            say(r.Ok ? $"Blimko is removed from {name}." : $"{name}: {r.Message}");
             ok &= r.Ok;
         }
 
@@ -214,7 +214,7 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
 
         if (!ok)
         {
-            say("The files stay, so that you can run uninstall again.");
+            say("The files stay. You can run uninstall again.");
             return false;
         }
         if (Directory.Exists(instance.DataFolder)) Directory.Delete(instance.DataFolder, true);
@@ -222,11 +222,11 @@ public sealed class Installer(Instance instance, Action<string> say, Ask ask)
         {
             // Finds no data folder any more, so it does not come back here.
             var r = Tool.Run(Path.Combine(instance.SetupFolder, "Update.exe"), ["--silent", "uninstall"], TimeSpan.FromSeconds(60));
-            if (!r.Ok) { say("The app could not be removed. Uninstall Blimko in the Windows settings. " + r.Output); return false; }
+            if (!r.Ok) { say("Blimko could not remove the app. Uninstall Blimko in the Windows settings. " + r.Output); return false; }
         }
         var package = OperatingSystem.IsWindows() || new FileInfo(instance.OwnApp).LinkTarget is null ? null : instance.AppExe;
         RemovePrograms();
-        say("Blimko was removed." + (package is null ? "" : $" You can delete {Package.FileOf(package)} now."));
+        say("Blimko is removed." + (package is null ? "" : $" You can delete {Package.FileOf(package)} now."));
         return true;
     }
 

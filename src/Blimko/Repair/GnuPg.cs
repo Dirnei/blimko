@@ -29,7 +29,7 @@ public sealed partial class GnuPg(string? bin, Action<string> log) : IGnuPg
 
     private ToolResult Run(string tool, TimeSpan? timeout, IReadOnlyDictionary<string, string>? environment, params string[] args)
     {
-        if (bin is null) return new(-1, "GnuPG was not found.");
+        if (bin is null) return new(-1, "Blimko did not find GnuPG.");
         var r = Tool.Run(Path.Combine(bin, Here.Exe(tool)), args, timeout, environment: environment);
         if (!r.Ok) log($"{tool} {string.Join(' ', args)} failed: {r.Output}");
         return r;

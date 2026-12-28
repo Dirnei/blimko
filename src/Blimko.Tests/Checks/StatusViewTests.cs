@@ -78,9 +78,9 @@ public class StatusViewTests
     [Fact]
     public void Failed_entry_begins_with_the_reason()
     {
-        var e = Line(Login with { Result = EntryResult.Failed, Detail = "The YubiKey was not found" });
+        var e = Line(Login with { Result = EntryResult.Failed, Detail = "Blimko did not find the YubiKey" });
         Assert.Equal("Could not sign in to github.com", e.Title);
-        Assert.StartsWith("The YubiKey was not found · Git", e.Detail);
+        Assert.StartsWith("Blimko did not find the YubiKey · Git", e.Detail);
         Assert.True(e.Bad);
     }
 

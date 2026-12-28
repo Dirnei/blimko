@@ -35,8 +35,8 @@ public sealed partial record PromptText(string Title, string Heading, string Rea
 
         var tries = Remaining().Match(description) is { Success: true } m ? int.Parse(m.Groups[1].Value) : (int?)null;
         var left = tries is { } n ? n == 1 ? " This is the last try." : $" {n} tries left." : "";
-        var error = !string.IsNullOrWhiteSpace(p.Error) ? (isPin && p.Error.Contains("Bad PIN", StringComparison.OrdinalIgnoreCase) ? "Wrong PIN." : p.Error.Trim().TrimEnd('.') + ".") + left
-            : tries is not null ? "The last PIN was wrong." + left : null;
+        var error = !string.IsNullOrWhiteSpace(p.Error) ? (isPin && p.Error.Contains("Bad PIN", StringComparison.OrdinalIgnoreCase) ? "Incorrect PIN." : p.Error.Trim().TrimEnd('.') + ".") + left
+            : tries is not null ? "The last PIN was incorrect." + left : null;
 
         var heading = p.Kind switch
         {
@@ -70,7 +70,7 @@ public sealed partial record PromptText(string Title, string Heading, string Rea
 
         return new(string.IsNullOrWhiteSpace(p.Title) ? "Blimko" : p.Title.Trim(), heading, note, gnuPgText == "" ? null : Shorten(gnuPgText), error,
             p.Kind != PromptKind.Pin ? null : isPin ? PinLabel : label == "" ? "Password" : label,
-            isPin && error is not null && tries is null ? "The YubiKey locks after three wrong PINs." : null) { Icon = icon, Facts = facts };
+            isPin && error is not null && tries is null ? "The YubiKey locks after three incorrect PINs." : null) { Icon = icon, Facts = facts };
     }
 
     private static (string, string)[] Describe(WaitingRequest r) =>

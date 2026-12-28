@@ -58,7 +58,7 @@ public sealed class Updater(IReleaseSource source, IReadOnlyCollection<byte[]> k
             release.Notes = System.Text.Encoding.UTF8.GetString(notes);
             return release;
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException) { throw new UpdateException("GitHub could not be reached.", e); }
+        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException) { throw new UpdateException("Blimko could not connect to GitHub.", e); }
     }
 
     /// <summary>Downloads the package and checks it. The file only gets its name when it is the right one.</summary>

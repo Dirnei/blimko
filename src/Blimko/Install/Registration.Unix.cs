@@ -33,7 +33,7 @@ public abstract class UnixRegistration(Instance instance) : IRegistration
         ShellFiles.Remove(Here.Home, instance.ProgramFolder); // also a line that is left without its file
         if (!used) return null;
         SetForDesktop(null);
-        return "SSH_AUTH_SOCK was removed from the shell files.";
+        return "SSH_AUTH_SOCK is removed from the shell files.";
     }
 
     /// <summary>For programs that are not started by a shell.</summary>
@@ -70,8 +70,8 @@ public sealed class LinuxRegistration(Instance instance) : UnixRegistration(inst
 
     private static ToolResult Systemd(params string[] arguments) => Tool.Run("systemctl", ["--user", .. arguments]);
 
-    public override string? Obstacle => !Systemd("show-environment").Ok ? "Blimko needs systemd, which does not run here for your user."
-        : File.Exists(Path.Combine(_instance.ProgramFolder, "relay")) ? "Blimko on Windows already serves this system. Switch it off there first." : null;
+    public override string? Obstacle => !Systemd("show-environment").Ok ? "Blimko needs systemd. It does not run here for your user."
+        : File.Exists(Path.Combine(_instance.ProgramFolder, "relay")) ? "Blimko on Windows already works in this system. Switch it off there first." : null;
 
     internal string UnitText => $"""
         [Unit]

@@ -27,7 +27,7 @@ public sealed class WindowsRegistration(Instance instance) : IRegistration
     {
         if (_registry.UserAuthSock != instance.AgentPipePath && _registry.UserAuthSock != instance.OldAgentPipePath) return null;
         _registry.SetUserAuthSock(settings.PreviousAuthSock, settings.PreviousAuthSockExpands);
-        return settings.PreviousAuthSock is { } old ? $"SSH_AUTH_SOCK is {old} again." : "SSH_AUTH_SOCK was removed.";
+        return settings.PreviousAuthSock is { } old ? $"SSH_AUTH_SOCK is {old} again." : "SSH_AUTH_SOCK is removed.";
     }
 
     public string? SetAutostart(bool on) => _registry.SetAutostart(on);
@@ -128,9 +128,9 @@ public sealed class UserRegistry(Instance instance)
     public string? SetAutostart(bool on)
     {
         AppAutostart = on ? $"\"{instance.AppExe}\" --autostart {instance.Arguments}".TrimEnd() : null;
-        if (!on) return BridgeTask.Remove(instance) ? null : "The scheduled task could not be removed.";
+        if (!on) return BridgeTask.Remove(instance) ? null : "Blimko could not remove the scheduled task.";
         var r = BridgeTask.Register(instance);
-        return r.Ok ? null : "The scheduled task could not be created: " + r.Output;
+        return r.Ok ? null : "Blimko could not create the scheduled task: " + r.Output;
     }
 
     public void RemoveAll() => Registry.CurrentUser.DeleteSubKeyTree(instance.RegistryKey, false);

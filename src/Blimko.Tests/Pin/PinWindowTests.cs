@@ -189,7 +189,7 @@ public unsafe partial class PinWindowTests
             }
             w.Cancel();
         });
-        Assert.Equal([("Blimko", 18 /* dialog */), ("PIN of your YubiKey", 42 /* text field */), ("OK", 43 /* button */), ("Cancel", 43), ("Wrong PIN. 2 tries left.", 41 /* text */)], seen);
+        Assert.Equal([("Blimko", 18 /* dialog */), ("PIN of your YubiKey", 42 /* text field */), ("OK", 43 /* button */), ("Cancel", 43), ("Incorrect PIN. 2 tries left.", 41 /* text */)], seen);
     }
 
     public static TheoryData<string, bool, int> Looks => new()

@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Checks fit the system
-`blimko status` and `blimko doctor` SHALL check only what exists on the system they run on, and their next steps SHALL work there.
+`blimko status` and `blimko doctor` SHALL check only what exists on the current system. Their next steps SHALL work there.
 
 #### Scenario: SSH support missing on Linux
 - **WHEN** gpg-agent does not offer its SSH socket
@@ -11,7 +11,7 @@
 
 #### Scenario: scdaemon missing
 - **WHEN** GnuPG is installed without scdaemon
-- **THEN** the app, `status` and `doctor` name the package to install, before any login was tried and without restarting gpg-agent
+- **THEN** the app, `status` and `doctor` name the package to install, before the first login and without a restart of gpg-agent
 
 #### Scenario: scdaemon installed later
 - **WHEN** the package is installed while Blimko runs

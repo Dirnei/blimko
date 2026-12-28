@@ -76,7 +76,7 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
     private static StatusView Head(BridgeState? s, bool incompatible, bool otherAgent, Version? update, bool keepOtherAgent)
     {
         if (incompatible)
-            return new(Mood.Asleep, "We do not understand each other", "Install Blimko again.", "Blimko: install it again, the versions do not match");
+            return new(Mood.Asleep, "We do not understand each other", "Install Blimko again.", "Blimko: install Blimko again, the versions are different");
         if (s is null)
             return new(Mood.Asleep, "Blimko is asleep", "SSH cannot use your YubiKey.", "Blimko: the bridge is not running")
                 { Buttons = [new("Wake it up", UserAction.StartBridge, Primary: true), new("Show details", UserAction.ShowLog)] };
@@ -84,11 +84,11 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
         {
             var who = Wish(w, Who(w.Program, w.System)) + ".";
             return w.Pin
-                ? new(Mood.Waiting, "Your key needs you", who + " Enter your PIN.", "Blimko: enter your PIN. " + who) { Buttons = [new("Cancel request", UserAction.CancelRequest)] }
-                : new(Mood.Waiting, "Your key needs you", who + " Tap your YubiKey if it blinks.", "Blimko: tap your YubiKey if it blinks. " + who);
+                ? new(Mood.Waiting, "Your YubiKey needs you", who + " Enter your PIN.", "Blimko: enter your PIN. " + who) { Buttons = [new("Cancel request", UserAction.CancelRequest)] }
+                : new(Mood.Waiting, "Your YubiKey needs you", who + " Touch your YubiKey if it blinks.", "Blimko: touch your YubiKey if it blinks. " + who);
         }
         if (s.Repairing is not null)
-            return new(Mood.Asleep, "One moment…", "Looking for your key.", "Blimko: repairing the connection to your YubiKey");
+            return new(Mood.Asleep, "One moment…", "Blimko looks for your YubiKey.", "Blimko: repairing the connection to your YubiKey");
         if (s.Problem == Repairer.NoCardProgram)
             return new(Mood.Missing, "scdaemon is missing", Doctor.GetCardProgram, "Blimko: scdaemon is missing");
         if (s.Agent == AgentState.NotAnswering)
@@ -101,7 +101,7 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
             return new(Mood.Missing, "Where is my hat?", "Plug in your YubiKey.", "Blimko: YubiKey not found")
                 { Buttons = [new("Check again", UserAction.Repair, Primary: true)] };
         if (s.Problem is not null)
-            return new(Mood.Missing, "Where is my hat?", "Your YubiKey does not answer.", "Blimko: YubiKey not found, it does not answer")
+            return new(Mood.Missing, "Where is my hat?", "Your YubiKey does not answer.", "Blimko: the YubiKey does not answer")
                 { Buttons = [new("Fix it", UserAction.Repair, Primary: true), new("Show details", UserAction.ShowLog)] };
         if (update is not null)
             return new(Mood.Curious, "Something new!", $"Blimko {update}", $"Blimko: version {update} is available")
@@ -119,7 +119,7 @@ public sealed record StatusView(Mood Mood, string Title, string Text, string Too
         w.FileSignature ? $"{who} wants to sign a file"
         : w.Server is { } server ? $"{who} wants to sign in to {Short(server)}"
         : w.User is { } user ? $"{who} wants to sign in as {user}"
-        : $"{who} wants to use your key";
+        : $"{who} wants to use your YubiKey";
 
     internal static string Who(string? program, string? system) =>
         (string.IsNullOrEmpty(program) ? "An unknown program" : program) + (system is null ? "" : $" in {system} (WSL)");
@@ -144,10 +144,10 @@ public sealed record EntryView(string Day, string Time, string Title, string Det
             (EntryKind.FileSignature, EntryResult.Ok) => "Signed a file",
             (EntryKind.FileSignature, EntryResult.Cancelled) => "You stopped a file signature",
             (EntryKind.FileSignature, _) => "Could not sign a file",
-            (EntryKind.OtherSignature, EntryResult.Ok) => "Your key was used",
-            (EntryKind.OtherSignature, EntryResult.Cancelled) => "You stopped a use of your key",
-            (EntryKind.OtherSignature, _) => "Your key could not be used",
-            (EntryKind.Repair, EntryResult.Ok) => "The connection was repaired",
+            (EntryKind.OtherSignature, EntryResult.Ok) => "A program used your YubiKey",
+            (EntryKind.OtherSignature, EntryResult.Cancelled) => "You stopped the use of your YubiKey",
+            (EntryKind.OtherSignature, _) => "A program could not use your YubiKey",
+            (EntryKind.Repair, EntryResult.Ok) => "Blimko repaired the connection",
             (EntryKind.Repair, _) => "The repair did not help",
             (EntryKind.KeyPluggedIn, _) => "YubiKey plugged in",
             (EntryKind.KeyRemoved, _) => "YubiKey removed",

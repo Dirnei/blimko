@@ -113,7 +113,7 @@ public sealed partial class WindowTests
     [Fact]
     public void Offline_is_silent_and_tried_again_but_a_wrong_signature_is_shown() => Screen.Run(async () =>
     {
-        _updates.Fails = "GitHub could not be reached.";
+        _updates.Fails = "Blimko could not connect to GitHub.";
         var model = Model();
         model.Receive(new(ControlMessage.State) { Bridge = Ready });
         await model.Update.TickAsync();
@@ -139,7 +139,7 @@ public sealed partial class WindowTests
     public void First_start_asks_about_the_other_agent_and_shows_what_is_missing() => Screen.Run(async () =>
     {
         _backend.OtherAgent = true;
-        _backend.Steps = [new("GnuPG", Verdict.Problem, "GnuPG was not found.", "Install Gpg4win from https://www.gpg4win.org")];
+        _backend.Steps = [new("GnuPG", Verdict.Problem, "Blimko did not find GnuPG.", "Install Gpg4win from https://www.gpg4win.org")];
         var model = Model();
         model.Receive(new(ControlMessage.State) { Bridge = Ready });
         await model.Status.RefreshStepsAsync();

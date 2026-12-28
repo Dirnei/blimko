@@ -96,7 +96,7 @@ public sealed class StatusModel : Observable
                 await Task.Run(_backend.UseForSsh);
                 _settings.Reload(); // it remembers the old agent there
                 RefreshAgent();
-                Message = "Restart open programs and terminals.";
+                Message = "Restart all open programs and terminals.";
                 break;
             case UserAction.KeepOtherAgent:
                 await _settings.SaveAsync(s => s with { KeepOtherAgent = true });

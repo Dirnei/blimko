@@ -18,6 +18,6 @@ public sealed class Notifier(Action<string, string> show)
         if (!enabled) return;
         if (state.Problem == Repairer.NoCardProgram) show("scdaemon is missing", Doctor.GetCardProgram);
         else show(state.KeyPresent ? "SSH cannot use your YubiKey" : "Your YubiKey is missing",
-            state.KeyPresent ? "The automatic repair did not help. Open Blimko to fix it." : "A program could not use it for SSH. Plug it in and try again.");
+            state.KeyPresent ? "The automatic repair did not help. Open Blimko to fix it." : "A program could not use it for SSH. Plug it in. Then try again.");
     }
 }

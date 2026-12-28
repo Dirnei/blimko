@@ -18,7 +18,7 @@ public sealed partial class Release
     /// <summary>What the release keys sign, so that a signature made for something else does not count.</summary>
     public const string Purpose = "blimko-release";
     public const string Checksums = "checksums.txt", Signature = "checksums.txt.sig", NotesFile = "notes.md";
-    public const string NotVerified = "The update could not be verified. Nothing was installed.";
+    public const string NotVerified = "The signature of the update is not valid. Blimko installed nothing.";
     public const string Project = "https://github.com/Dirnei/blimko";
 
     private readonly Dictionary<string, string> _files;

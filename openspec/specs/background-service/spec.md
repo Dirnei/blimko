@@ -2,15 +2,15 @@
 
 ## Purpose
 
-Keeps Blimko available from sign-in onwards without admin rights, and removes it cleanly.
+Keeps Blimko available after sign-in without administrator rights, and removes it completely.
 
 ## Requirements
 
 ### Requirement: Install for the current user
-`blimko install` SHALL set up and start Blimko for the current user without administrator rights. Running it again SHALL replace the existing installation and keep settings.
+`blimko install` SHALL set up and start Blimko for the current user without administrator rights. A second run SHALL replace the installation and keep the settings.
 
 #### Scenario: First install
-- **WHEN** a non-elevated user runs `blimko install`
+- **WHEN** a user without administrator rights runs `blimko install`
 - **THEN** the bridge serves clients and the tray icon appears, without a console window
 
 ### Requirement: Take over SSH_AUTH_SOCK with consent
@@ -18,7 +18,7 @@ Install SHALL point the user's `SSH_AUTH_SOCK` to Blimko. If it already has anot
 
 #### Scenario: Already set
 - **WHEN** `SSH_AUTH_SOCK` points to another agent and the user declines
-- **THEN** the variable stays unchanged and the output explains how to use Blimko anyway
+- **THEN** the variable does not change, and the output explains how to use Blimko without it
 
 ### Requirement: Start at sign-in
 The bridge SHALL serve clients within 60 seconds after sign-in, and the tray icon SHALL appear.
@@ -28,21 +28,21 @@ The bridge SHALL serve clients within 60 seconds after sign-in, and the tray ico
 - **THEN** SSH works within 60 seconds without any action
 
 ### Requirement: Restart after a crash
-The bridge SHALL be running again within 90 seconds after it crashed or was killed, on mains or battery power, without a limit on restarts.
+The bridge SHALL be running again within 90 seconds after a crash or after a program ends it. This applies on mains and on battery power. The number of restarts SHALL have no limit.
 
 #### Scenario: Killed
-- **WHEN** the bridge is ended in Task Manager
+- **WHEN** the user ends the bridge in Task Manager
 - **THEN** SSH works again within 90 seconds
 
 ### Requirement: App and bridge are independent
 A crash or exit of the app MUST NOT interrupt SSH.
 
 #### Scenario: App killed
-- **WHEN** the app is killed during a login
+- **WHEN** a program ends the app during a login
 - **THEN** the login completes
 
 ### Requirement: Respect Quit
-After Quit, app and bridge SHALL stay stopped until the next sign-in or until the user starts Blimko.
+After Quit, the app and the bridge SHALL not run until the next sign-in, or until the user starts Blimko.
 
 #### Scenario: Quit
 - **WHEN** the user chooses Quit and waits three minutes

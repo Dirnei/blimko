@@ -6,7 +6,7 @@
   const agent = navigator.userAgent, system = /Macintosh/.test(agent) ? 'mac' : /Linux/.test(agent) && !/Android/.test(agent) ? 'linux' : 'windows';
   $('downloads')?.prepend(document.querySelector(`[data-system=${system}]`));
 
-  // Same texts as in the app, which is only in English
+  // Only in English, like the app
   const denied = 'git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.';
   const outputs = { idle: '$ ', waiting: '$ git push\n', done: '$ git push\nTo github.com:you/project.git\n   3f1c2ab..9d04e71  main -> main\n$ ', denied: `$ git push\n${denied}\n$ ` };
   let plugged = true, output = 'idle';
@@ -14,9 +14,9 @@
   const draw = () => {
     const mood = !plugged ? 'missing' : output === 'waiting' ? 'touch' : 'ready';
     const [title, text] = {
-      ready: ['All good!', 'Your YubiKey is ready for SSH.'],
+      ready: ['All good!', 'Your YubiKey is ready.'],
       touch: ['Git wants to sign in to github.com', 'On Windows, as user git'],
-      missing: ['Where is my hat?', 'The YubiKey is not plugged in. SSH logins will fail until it is back.'],
+      missing: ['Where is my hat?', 'Plug in your YubiKey.'],
     }[mood];
     const pin = mood === 'touch' ? `<div class="field">PIN of your YubiKey<span aria-label="Sample, nothing can be typed here">••••••</span></div>
       <p class="hint">You did not start this? Then press Cancel.</p>

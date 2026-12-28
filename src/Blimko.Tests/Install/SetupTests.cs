@@ -193,7 +193,7 @@ public class DoctorTests
         { "Installation", Good with { StartWithWindows = false, TaskExists = false }, Verdict.Note, "Start with Windows" },
         { "Bridge", Good with { Bridge = null }, Verdict.Problem, "blimko start" },
         { "PIN window", Good with { UsePinWindow = true, PinProgram = @"C:\b\blimko-pin.exe", PinProblem = "It did not start." }, Verdict.Problem,
-            "remove the line \"pinentry-program C:\\b\\blimko-pin.exe\" from C:\\g\\gpg-agent.conf and run: gpgconf --reload gpg-agent" },
+            "remove the line \"pinentry-program C:\\b\\blimko-pin.exe\" from C:\\g\\gpg-agent.conf. Then run: gpgconf --reload gpg-agent" },
         { "PIN window", Good with { UsePinWindow = false, PinProgram = @"C:\b\BLIMKO~1.EXE", PinProblem = "It did not start." }, Verdict.Problem, "blimko install" },
         { "PIN window", Good with { UsePinWindow = true, PinProgram = @"C:\other\pinentry.exe" }, Verdict.Note, "off in Blimko's settings" },
         { "PIN window", Good with { UsePinWindow = true }, Verdict.Note, "off in Blimko's settings" },
@@ -214,7 +214,7 @@ public class DoctorTests
         { "Git", Good with { GitSsh = @"""C:\Program Files\Git\usr\bin\ssh.exe""" }, Verdict.Problem, "core.sshCommand" },
         { "Git", Good with { GitSsh = "plink -agent" }, Verdict.Note, "core.sshCommand" },
         { "WSL Debian", Good with { Wsl = [("Debian", new(false, "Lines are missing.", []))] }, Verdict.Problem, "off and on again" },
-        { "WSL Debian", Good with { Wsl = [("Debian", new(true, "", ["~/.bashrc line 3: export"]))] }, Verdict.Note, "Remove those lines" },
+        { "WSL Debian", Good with { Wsl = [("Debian", new(true, "", ["~/.bashrc line 3: export"]))] }, Verdict.Note, "If you do not need these lines, remove them." },
     };
 
     [WindowsTheory, MemberData(nameof(Bad))]
@@ -234,7 +234,7 @@ public class DoctorTests
     }
 
     [Fact]
-    public void Touch_off_explains_what_that_means() => Assert.Contains("without a tap", Get(Good with { Touch = Touch.Off }, "Touch").Text);
+    public void Touch_off_explains_what_that_means() => Assert.Contains("without a touch", Get(Good with { Touch = Touch.Off }, "Touch").Text);
 
     [Fact]
     public void Git_without_an_ssh_of_its_own_is_good() => Assert.Equal(Verdict.Good, Get(Good with { GitSsh = null, GitHasOwnSsh = false }, "Git").Verdict);

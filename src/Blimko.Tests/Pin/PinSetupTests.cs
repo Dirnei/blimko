@@ -70,9 +70,9 @@ public sealed class PinSetupTests : IDisposable
     {
         File.WriteAllText(Conf, "enable-putty-support\n");
         _problem = "It did not start.";
-        Assert.Contains("nothing was changed. It did not start.", Setup.SwitchOn());
+        Assert.Contains("Blimko changed nothing. It did not start.", Setup.SwitchOn());
         (_problem, _noDefault) = (null, true);
-        Assert.Contains("PIN window of GnuPG was not found", Setup.SwitchOn());
+        Assert.Contains("did not find the PIN window of GnuPG", Setup.SwitchOn());
         File.Delete(_instance.PinExe);
         Assert.Contains("missing", Setup.SwitchOn());
         Assert.Equal("enable-putty-support\n", File.ReadAllText(Conf));
@@ -126,7 +126,7 @@ public sealed class PinSetupTests : IDisposable
     public void Test_instance_never_touches_the_usual_GnuPG_folder()
     {
         if (Environment.GetEnvironmentVariable("GNUPGHOME") is { Length: > 0 }) return;
-        Assert.Contains("were not found", PinSetup.For(_instance).SwitchOn());
+        Assert.Contains("did not find the settings of GnuPG", PinSetup.For(_instance).SwitchOn());
         Assert.Null(PinSetup.For(_instance).SwitchOff());
     }
 

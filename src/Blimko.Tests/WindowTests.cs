@@ -22,7 +22,7 @@ internal sealed class FakeBackend : IBackend
     public List<ControlMessage> Sent = [];
     public List<string> Calls = [];
     public string Copied = "";
-    public WslResult Wsl = new(true, "Open a new shell to use it.", []);
+    public WslResult Wsl = new(true, "Open a new shell to use Blimko.", []);
     public string? AutostartProblem;
     public Task<ControlMessage> SendAsync(ControlMessage m) { Sent.Add(m); return Task.FromResult(new ControlMessage(ControlMessage.Result) { Ok = true, Text = m.Type == ControlMessage.Repair ? "gpg-agent was restarted" : null }); }
     public void StartBridge() => Calls.Add("start");
@@ -82,13 +82,13 @@ public sealed partial class WindowTests : IDisposable
     [
         new(EntryKind.Started, Now.AddHours(-3)) { Detail = "Version 0.1.0" },
         new(EntryKind.Repair, Now.AddHours(-2)) { Detail = "gpg-agent was restarted" },
-        new(EntryKind.Login, Now.AddHours(-1)) { Program = "ssh", System = "Debian", User = "deploy", Result = EntryResult.Failed, Detail = "The YubiKey was not found" },
+        new(EntryKind.Login, Now.AddHours(-1)) { Program = "ssh", System = "Debian", User = "deploy", Result = EntryResult.Failed, Detail = "Blimko did not find the YubiKey" },
         new(EntryKind.Login, Now) { Program = "Git", StartedBy = "VS Code", User = "git", Server = "github.com", ProgramFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") },
     ];
 
     [Theory]
     [InlineData("ready", "All good!", null)]
-    [InlineData("touch", "Your key needs you", "Cancel request")]
+    [InlineData("touch", "Your YubiKey needs you", "Cancel request")]
     [InlineData("missing", "Where is my hat?", "Check again")]
     [InlineData("stuck", "gpg-agent fell asleep", "Fix it")]
     [InlineData("repairing", "One moment…", null)]
@@ -259,7 +259,7 @@ public sealed partial class WindowTests : IDisposable
     [Fact]
     public void Other_setup_in_wsl_is_named() => Screen.Run(async () =>
     {
-        _backend.Wsl = new(true, "Open a new shell to use it.", ["~/.bashrc line 117: export SSH_AUTH_SOCK=..."]);
+        _backend.Wsl = new(true, "Open a new shell to use Blimko.", ["~/.bashrc line 117: export SSH_AUTH_SOCK=..."]);
         var model = Model();
         model.Page = 2;
         var debian = model.Settings.Switches.Single(s => s.Title == "Debian");

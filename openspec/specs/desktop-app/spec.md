@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Shows at a glance whether SSH with the YubiKey works and lets the user act when it does not. The look follows `docs/mockups/app.html`.
+Shows if SSH with the YubiKey works, and lets the user repair it. The look follows `docs/mockups/app.html`.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Shows at a glance whether SSH with the YubiKey works and lets the user act when 
 The tray icon SHALL show one of these states, the first that applies: waiting for you, asleep (bridge or gpg-agent not working), YubiKey missing, calm. It MUST NOT blink or animate.
 
 #### Scenario: Key unplugged
-- **WHEN** the YubiKey is unplugged
+- **WHEN** the user unplugs the YubiKey
 - **THEN** the icon shows the missing state within 5 seconds
 
 #### Scenario: Two states at once
@@ -22,17 +22,17 @@ The tray tooltip and the window SHALL state the same condition in words.
 
 #### Scenario: Tooltip
 - **WHEN** the YubiKey is missing and the user points at the icon
-- **THEN** the tooltip says that the YubiKey was not found
+- **THEN** the tooltip says that Blimko did not find the YubiKey
 
 ### Requirement: Status without side effects
 Showing the status MUST NOT cause a PIN prompt or a request to the YubiKey.
 
 #### Scenario: Window open
 - **WHEN** the window stays open for an hour without SSH use
-- **THEN** no request is sent to the YubiKey
+- **THEN** Blimko sends no request to the YubiKey
 
 ### Requirement: Status page
-The window SHALL show the state of YubiKey, GPG agent, Windows SSH and each switched-on WSL system, and offer the fitting action when something is wrong.
+The window SHALL show the state of YubiKey, GPG agent, Windows SSH and each switched-on WSL system, and offer the correct action for each problem.
 
 #### Scenario: Agent stuck
 - **WHEN** gpg-agent does not answer
@@ -60,25 +60,25 @@ The tray menu SHALL offer Open Blimko, Activity, Restart GPG agent, Settings and
 - **THEN** the tray icon stays and SSH keeps working
 
 ### Requirement: Notifications
-Blimko SHALL notify the user when a request failed because the YubiKey is missing or a repair did not help, at most once per incident.
+Blimko SHALL notify the user when a request failed because the YubiKey is missing or a repair did not help, at most once for each incident.
 
 #### Scenario: Several failures
 - **WHEN** three logins fail while the YubiKey is unplugged
 - **THEN** one notification appears
 
 ### Requirement: Accessible and theme aware
-The window SHALL follow the Windows light or dark theme and be fully usable by keyboard and screen reader. Tray icons SHALL be readable on light and dark taskbars.
+The window SHALL use the light or dark theme of Windows. All its functions SHALL work with a keyboard and a screen reader. Tray icons SHALL be easy to see on light and dark taskbars.
 
 #### Scenario: Dark theme
 - **WHEN** Windows uses the dark theme
-- **THEN** window and tray icon are clearly readable
+- **THEN** the window and the tray icon are easy to read
 
 ### Requirement: Quick window
 The window SHALL be visible within 2 seconds after the user starts Blimko or clicks its tray icon.
 
 #### Scenario: Start from the Start menu
 - **WHEN** the user starts Blimko from the Start menu
-- **THEN** the window with the current state is visible within 2 seconds
+- **THEN** the window shows the current state within 2 seconds
 
 ### Requirement: From notification to window
 A click on a notification SHALL open the status page.
@@ -88,12 +88,12 @@ A click on a notification SHALL open the status page.
 - **THEN** the window opens on the status page
 
 ### Requirement: Menu bar icon like the system's
-On macOS the tray icon SHALL be a monochrome template image that the system draws in the color of the other menu bar icons, and every state SHALL stay recognizable by its shape alone.
+On macOS the tray icon SHALL be a template image in one color. The system draws it in the color of the other menu bar icons. Each state SHALL have a different shape.
 
 #### Scenario: Dark menu bar
 - **WHEN** the menu bar is dark
-- **THEN** the icon is drawn in white like the icons beside it
+- **THEN** the system draws the icon in white, like the icons beside it
 
 #### Scenario: Waiting without color
-- **WHEN** a request is waiting for a touch
-- **THEN** the icon's shape differs from the calm one
+- **WHEN** a request waits for a touch
+- **THEN** the shape of the icon is different from the calm one

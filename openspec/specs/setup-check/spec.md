@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Explains in plain words why SSH with the YubiKey does not work and what to do about it.
+Explains in simple words why SSH with the YubiKey does not work, and how to repair it.
 
 ## Requirements
 
@@ -14,7 +14,7 @@ Explains in plain words why SSH with the YubiKey does not work and what to do ab
 - **THEN** the command says so and exits with a non-zero code
 
 ### Requirement: Doctor
-`blimko doctor` SHALL check installation, `SSH_AUTH_SOCK`, GnuPG version and settings, key access, which SSH program Git uses, and WSL systems. Each problem SHALL come with a next step.
+`blimko doctor` SHALL check installation, `SSH_AUTH_SOCK`, GnuPG version and settings, key access, which SSH program Git uses, and WSL systems. Each problem SHALL have a next step.
 
 #### Scenario: Agent setting missing
 - **WHEN** gpg-agent's PuTTY support is not enabled
@@ -36,11 +36,11 @@ Neither `status` nor `doctor` SHALL change settings or cause a PIN prompt.
 - **THEN** all files and settings are as before
 
 ### Requirement: Explain touch
-Doctor SHALL report whether the key asks for a touch for SSH and what that means, or that it could not be determined.
+Doctor SHALL report if the YubiKey needs a touch for SSH, and what this means. If doctor cannot find this out, it says so.
 
 #### Scenario: Touch off
 - **WHEN** touch is off for SSH
-- **THEN** doctor explains that programs can use the key without a tap once the PIN was entered
+- **THEN** doctor explains that programs can use the YubiKey without a touch after the user enters the PIN
 
 ### Requirement: Shareable diagnosis
 The copied diagnosis MUST NOT contain server names, user names, key serial numbers or key data.

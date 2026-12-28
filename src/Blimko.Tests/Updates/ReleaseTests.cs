@@ -170,7 +170,7 @@ public sealed class ReleaseTests(ReleaseKeys keys) : IClassFixture<ReleaseKeys>,
     public async Task Offline_is_not_the_same_as_a_wrong_signature()
     {
         _offline = true;
-        Assert.Equal("GitHub could not be reached.", (await Assert.ThrowsAsync<UpdateException>(() => Updater().LookAsync())).Message);
+        Assert.Equal("Blimko could not connect to GitHub.", (await Assert.ThrowsAsync<UpdateException>(() => Updater().LookAsync())).Message);
     }
 
     [Fact]

@@ -26,10 +26,10 @@ public class PromptTextTests
     public void Wrong_pin_shows_the_tries_that_are_left()
     {
         var t = PromptText.From(Pin(Card + "\nRemaining attempts: 2", "Bad PIN"), [Ssh], others: false);
-        Assert.Equal(("Wrong PIN. 2 tries left.", null), (t.Error, t.Warning));
-        Assert.Equal("The YubiKey locks after three wrong PINs.", PromptText.From(Pin(error: "Bad PIN"), null, false).Warning);
-        Assert.Equal("The last PIN was wrong. This is the last try.", PromptText.From(Pin(Card + "\nRemaining attempts: 1"), [Ssh], false).Error);
-        Assert.Equal("Wrong PIN.", PromptText.From(Pin(error: "Bad PIN"), null, false).Error);
+        Assert.Equal(("Incorrect PIN. 2 tries left.", null), (t.Error, t.Warning));
+        Assert.Equal("The YubiKey locks after three incorrect PINs.", PromptText.From(Pin(error: "Bad PIN"), null, false).Warning);
+        Assert.Equal("The last PIN was incorrect. This is the last try.", PromptText.From(Pin(Card + "\nRemaining attempts: 1"), [Ssh], false).Error);
+        Assert.Equal("Incorrect PIN.", PromptText.From(Pin(error: "Bad PIN"), null, false).Error);
         Assert.Equal("Bad Passphrase (try 2 of 3).", PromptText.From(Pin("Please enter the passphrase", "Bad Passphrase (try 2 of 3)", "Passphrase:"), [], false).Error);
     }
 

@@ -56,62 +56,62 @@ public static partial class Doctor
 
     public static IEnumerable<Check> Judge(DoctorFacts f)
     {
-        yield return !f.Installed ? new("Installation", Verdict.Problem, "Blimko is not installed completely.", "Run: blimko install")
+        yield return !f.Installed ? new("Installation", Verdict.Problem, "The installation of Blimko is not complete.", "Run: blimko install")
             : OperatingSystem.IsWindows() && f.StartWithWindows && !f.TaskExists ? new("Installation", Verdict.Problem, "The scheduled task that keeps Blimko running is missing.", "Run: blimko install")
             : f.StartWithWindows ? new("Installation", Verdict.Good, OperatingSystem.IsWindows() ? "Installed, and it starts with Windows." : "Installed, and it starts when you sign in.")
-            : OperatingSystem.IsWindows() ? new("Installation", Verdict.Note, "Blimko does not start with Windows and is not restarted after a crash.", "Switch on \"Start with Windows\" in Blimko's settings if you want that.")
-            : new("Installation", Verdict.Note, "Blimko does not start when you sign in.", "Switch on \"Start at sign-in\" in Blimko's settings if you want that.");
+            : OperatingSystem.IsWindows() ? new("Installation", Verdict.Note, "Blimko does not start with Windows. It also does not restart after a crash.", "Switch on \"Start with Windows\" in Blimko's settings if you want this.")
+            : new("Installation", Verdict.Note, "Blimko does not start when you sign in.", "Switch on \"Start at sign-in\" in Blimko's settings if you want this.");
 
         yield return f.Bridge is null
-            ? new("Bridge", Verdict.Problem, "The bridge is not running, so SSH cannot reach your key.", "Run: blimko start")
+            ? new("Bridge", Verdict.Problem, "The bridge is not running. SSH cannot use your YubiKey.", "Run: blimko start")
             : new("Bridge", Verdict.Good, $"Running, version {f.Bridge.Version}.");
 
         if (f.SavedAuthSock != f.PipePath)
             yield return new("SSH_AUTH_SOCK", Verdict.Problem,
-                f.SavedAuthSock is null ? "It is not set, so SSH does not know Blimko." : $"It is set to {f.SavedAuthSock}, so SSH uses another agent.",
+                f.SavedAuthSock is null ? "It is not set. SSH cannot find Blimko." : $"It is set to {f.SavedAuthSock}. SSH uses another agent.",
                 "Run: blimko install --replace-ssh-auth-sock", Private: f.SavedAuthSock is not null);
         else if (f.TerminalAuthSock != f.PipePath)
-            yield return new("SSH_AUTH_SOCK", Verdict.Problem, "This terminal still has an old value.", $"Open a new terminal. If that does not help, sign out of {Here.Name} and in again.");
+            yield return new("SSH_AUTH_SOCK", Verdict.Problem, "This terminal still has an old value.", $"Open a new terminal. If this does not help, sign out of {Here.Name}. Then sign in again.");
         else
             yield return new("SSH_AUTH_SOCK", Verdict.Good, "SSH uses Blimko.");
 
-        yield return f.GnuPg is null ? new("GnuPG", Verdict.Problem, "GnuPG was not found.", GetGnuPg("Install"))
+        yield return f.GnuPg is null ? new("GnuPG", Verdict.Problem, "Blimko did not find GnuPG.", GetGnuPg("Install"))
             : f.GnuPg < new Version(2, 2) ? new("GnuPG", Verdict.Problem, $"Version {f.GnuPg} is too old.", GetGnuPg("Update"))
             : new("GnuPG", Verdict.Good, $"Version {f.GnuPg}.");
 
         if (f.GnuPg is not null)
             yield return !OperatingSystem.IsWindows()
                 ? f.SshSupport ? new("gpg-agent setting", Verdict.Good, "Support for SSH is on.")
-                    : new("gpg-agent setting", Verdict.Problem, "gpg-agent's support for SSH is off. Blimko needs it.",
-                        $"Add the line \"enable-ssh-support\" to {f.AgentConf} and choose \"Restart GPG agent\" in Blimko.", Private: true)
+                    : new("gpg-agent setting", Verdict.Problem, "Support for SSH is off in gpg-agent. Blimko needs it.",
+                        $"Add the line \"enable-ssh-support\" to {f.AgentConf}. Then choose \"Restart GPG agent\" in Blimko.", Private: true)
                 : f.SshSupport ? new("gpg-agent setting", Verdict.Good, "Support for PuTTY is on. Blimko uses it to reach gpg-agent.")
-                : new("gpg-agent setting", Verdict.Problem, "gpg-agent's support for PuTTY is off. Blimko needs it.",
-                    $"Add the line \"enable-putty-support\" to {f.AgentConf} and choose \"Restart GPG agent\" in Blimko.", Private: true);
+                : new("gpg-agent setting", Verdict.Problem, "Support for PuTTY is off in gpg-agent. Blimko needs it.",
+                    $"Add the line \"enable-putty-support\" to {f.AgentConf}. Then choose \"Restart GPG agent\" in Blimko.", Private: true);
 
         if (f.CardProgramMissing)
             yield return new("scdaemon", Verdict.Problem, "scdaemon is missing. GnuPG needs it to use a YubiKey.", GetCardProgram);
 
         if (PinSetup.IsOurs(f.PinProgram))
             yield return f.PinProblem is null ? new("PIN window", Verdict.Good, "Blimko asks for the PIN.")
-                : new("PIN window", Verdict.Problem, "gpg-agent asks for the PIN with Blimko's window, which does not work. " + f.PinProblem,
-                    $"Run: blimko install. To go back by hand, remove the line \"pinentry-program {f.PinProgram}\" from {f.AgentConf} and run: gpgconf --reload gpg-agent", Private: true);
+                : new("PIN window", Verdict.Problem, "gpg-agent uses Blimko's PIN window, but the window does not work. " + f.PinProblem,
+                    $"Run: blimko install. To use the old PIN window again, remove the line \"pinentry-program {f.PinProgram}\" from {f.AgentConf}. Then run: gpgconf --reload gpg-agent", Private: true);
         else if (f.UsePinWindow)
-            yield return new("PIN window", Verdict.Note, "Blimko's PIN window is switched on, but gpg-agent.conf does not name it any more.", "Switch \"Use Blimko for the PIN window\" off in Blimko's settings, and on again if you want it.");
+            yield return new("PIN window", Verdict.Note, "Blimko's PIN window is on, but it is not in gpg-agent.conf.", "Switch \"Use Blimko for the PIN window\" off in Blimko's settings. If you want the window, switch it on again.");
 
-        yield return f.Bridge is null ? new("Key", Verdict.Note, "Not checked, because the bridge is not running.", "Start Blimko first.")
+        yield return f.Bridge is null ? new("Key", Verdict.Note, "Blimko did not check this, because the bridge is not running.", "Start Blimko first.")
             : !f.Bridge.KeyPresent ? new("Key", Verdict.Problem, "The YubiKey is not plugged in.", "Plug it in.")
-            : f.CardProgramMissing && f.Keys is null or 0 ? new("Key", Verdict.Note, "Not checked, because scdaemon is missing.", GetCardProgram)
+            : f.CardProgramMissing && f.Keys is null or 0 ? new("Key", Verdict.Note, "Blimko did not check this, because scdaemon is missing.", GetCardProgram)
             : f.Keys is null ? new("Key", Verdict.Problem, "gpg-agent does not answer.", "Choose \"Restart GPG agent\" in Blimko.")
-            : f.Keys == 0 ? new("Key", Verdict.Problem, "gpg-agent offers no key for SSH.", "Choose \"Restart GPG agent\" in Blimko. If that does not help, the YubiKey may have no authentication key; \"gpg --card-status\" shows it.")
+            : f.Keys == 0 ? new("Key", Verdict.Problem, "gpg-agent has no key for SSH.", "Choose \"Restart GPG agent\" in Blimko. If this does not help, look for an authentication key with: gpg --card-status")
             : new("Key", Verdict.Good, f.Keys == 1 ? "One SSH key is available." : $"{f.Keys} SSH keys are available.");
 
         if (!f.CardProgramMissing) yield return f.Touch switch
         {
-            Touch.Off => new("Touch", Verdict.Note, "Touch is off for SSH. Once the PIN was entered, programs on this PC can use the key without a tap.",
-                "If you want to confirm every login, switch touch on for the authentication key, for example with YubiKey Manager."),
-            Touch.On => new("Touch", Verdict.Good, "Every login needs a tap on the YubiKey."),
-            Touch.Cached => new("Touch", Verdict.Good, "Logins need a tap on the YubiKey, which then counts for 15 seconds."),
-            _ => new("Touch", Verdict.Note, "It could not be determined whether the key asks for a touch.", "Plug in the YubiKey and try again."),
+            Touch.Off => new("Touch", Verdict.Note, "Touch is off for SSH. After you enter the PIN, programs on this PC can use the YubiKey without a touch.",
+                "To confirm each login, switch on touch for the authentication key. You can use YubiKey Manager for this."),
+            Touch.On => new("Touch", Verdict.Good, "Each login needs a touch on the YubiKey."),
+            Touch.Cached => new("Touch", Verdict.Good, "Logins need a touch on the YubiKey. One touch is sufficient for 15 seconds."),
+            _ => new("Touch", Verdict.Note, "Blimko cannot find out if the YubiKey needs a touch.", "Plug in the YubiKey. Then try again."),
         };
 
         if (f.GitInstalled) yield return Git(f);
@@ -120,7 +120,7 @@ public static partial class Doctor
         {
             if (!r.Ok) yield return new($"WSL {system}", Verdict.Problem, r.Message == "" ? "Blimko does not work there." : r.Message, $"Switch {system} off and on again in Blimko's settings.", Private: true);
             else if (r.Warnings.Length > 0)
-                yield return new($"WSL {system}", Verdict.Note, "Another setup for SSH_AUTH_SOCK exists: " + string.Join("; ", r.Warnings), "Remove those lines if you do not need them any more.", Private: true);
+                yield return new($"WSL {system}", Verdict.Note, "Other lines also set SSH_AUTH_SOCK: " + string.Join("; ", r.Warnings), "If you do not need these lines, remove them.", Private: true);
             else yield return new($"WSL {system}", Verdict.Good, "Set up.");
         }
     }
@@ -141,16 +141,16 @@ public static partial class Doctor
         var ssh = f.GitSsh;
         if (ssh is null)
             return f.GitHasOwnSsh
-                ? new("Git", Verdict.Problem, "Git uses the SSH program it brings along, which cannot reach Blimko.", NewGitSsh)
+                ? new("Git", Verdict.Problem, "Git uses its own SSH program. This program cannot use Blimko.", NewGitSsh)
                 : new("Git", Verdict.Good, "Git uses the SSH program of Windows.");
         if (ssh.Contains("plink", StringComparison.OrdinalIgnoreCase))
-            return new("Git", Verdict.Note, "Git uses plink, which talks to gpg-agent directly. Blimko cannot show or repair these logins.", NewGitSsh);
+            return new("Git", Verdict.Note, "Git uses plink. Plink does not use Blimko, so Blimko cannot show or repair these logins.", NewGitSsh);
         // The bundled ssh lies in Git's own folder and understands only sockets, not pipes.
         if (GitsOwnSsh().IsMatch(ssh))
-            return new("Git", Verdict.Problem, "Git is set to the SSH program it brings along, which cannot reach Blimko.", NewGitSsh);
+            return new("Git", Verdict.Problem, "The settings of Git name its own SSH program. This program cannot use Blimko.", NewGitSsh);
         if (f.GitHasOwnSsh && BareSsh().IsMatch(ssh))
-            return new("Git", Verdict.Problem, "Git is set to \"ssh\" and finds the SSH program it brings along first, which cannot reach Blimko.", NewGitSsh);
-        return new("Git", Verdict.Good, "Git uses an SSH program that can reach Blimko.");
+            return new("Git", Verdict.Problem, "The settings of Git name \"ssh\", and Git finds its own SSH program first. This program cannot use Blimko.", NewGitSsh);
+        return new("Git", Verdict.Good, "Git uses an SSH program that can use Blimko.");
     }
 
     [GeneratedRegex(@"[\\/]Git[\\/].*ssh|^/usr/bin/ssh", RegexOptions.IgnoreCase)]

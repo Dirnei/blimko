@@ -26,7 +26,7 @@ public sealed record RepairResult(bool Ok, string Message);
 /// </summary>
 public sealed class Repairer(Func<byte[], byte[]> query, IGnuPg gpg, TimeProvider time, Action<TimeSpan> sleep)
 {
-    public const string KeyNotFound = "The YubiKey was not found. Plug it in and try again.";
+    public const string KeyNotFound = "Blimko did not find the YubiKey. Plug it in. Then try again.";
     public const string NoCardProgram = "scdaemon is missing.";
     public const string AgentNotStarted = "gpg-agent did not start.";
 

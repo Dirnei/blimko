@@ -91,9 +91,9 @@ internal sealed class Shell : IDisposable
             });
             if (result == _told) return;
             _told = result;
-            if (result == ProgramUpdateResult.Done) _tray.Notify("Blimko was updated", "Version " + Log.Version);
+            if (result == ProgramUpdateResult.Done) _tray.Notify("Blimko is updated", "Version " + Log.Version);
             if (result == ProgramUpdateResult.Postponed) _tray.Notify("Update postponed", "A login is still open.");
-            if (result == ProgramUpdateResult.Undone) _tray.Notify("The new bridge did not start", "The previous one runs again.");
+            if (result == ProgramUpdateResult.Undone) _tray.Notify("The new bridge did not start", "The previous bridge runs again.");
         }
         catch (Exception e) { _log.Write("updating the programs failed: " + e); }
         finally { _updating = false; }

@@ -39,7 +39,7 @@ public sealed class AgentPipe
         {
             // Windows gives the same answer for our own bridge and for another user's program, so ask who it is.
             try { UserPipe.ConnectAsync(name, 1000).GetAwaiter().GetResult().Dispose(); }
-            catch (UnauthorizedAccessException) { throw new ForeignPipeException($"Another user's program holds the pipe {name}, so SSH cannot use Blimko: {e.Message}"); }
+            catch (UnauthorizedAccessException) { throw new ForeignPipeException($"A program of another user has the pipe {name}. SSH cannot use Blimko: {e.Message}"); }
             catch (Exception busy) when (busy is IOException or TimeoutException) { }
             throw new AlreadyRunningException();
         }

@@ -23,13 +23,13 @@ public static class WslHelper
         ["check"] => Check(),
         ["start"] => Start(),
         ["serve"] => Serve(),
-        _ => Fail("This program belongs to Blimko and is started by it."),
+        _ => Fail("This program is a part of Blimko. Only Blimko starts it."),
     };
 
     private static int Install(string windowsPath, string[] relayArguments)
     {
         var path = Output("wslpath", "-u", windowsPath);
-        if (path is null || !File.Exists(path)) return Fail($"{windowsPath} cannot be reached from this system.");
+        if (path is null || !File.Exists(path)) return Fail($"{windowsPath} is not available in this system.");
         File.WriteAllLines(relayFile, [path, .. relayArguments]);
         Stop(); // an older version of the helper may still run
 
@@ -59,7 +59,7 @@ public static class WslHelper
     private static int Check()
     {
         PrintOtherSetup();
-        if (Relay() is not { } relay || !File.Exists(relay[0])) return Fail("Blimko's program on Windows was not found.");
+        if (Relay() is not { } relay || !File.Exists(relay[0])) return Fail("Blimko did not find its program on Windows.");
         return ShellFiles.Has(home, shellFolder) ? 0 : Fail("Blimko's line in .bashrc is missing.");
     }
 

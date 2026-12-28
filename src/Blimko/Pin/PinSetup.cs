@@ -38,18 +38,18 @@ public sealed class PinSetup(Instance instance, Func<string?> conf, Func<string?
     public string? SwitchOn()
     {
         if (!File.Exists(instance.PinExe)) return "The program for the PIN window is missing. Install Blimko again.";
-        if (conf() is not { } file) return "The settings of GnuPG were not found.";
+        if (conf() is not { } file) return "Blimko did not find the settings of GnuPG.";
         // gpg-agent may not find a path with other characters than these, but Windows has a short name for most.
         var program = IsPlain(instance.PinExe) ? instance.PinExe : ShortPath(instance.PinExe);
-        if (program is null || !IsPlain(program)) return "gpg-agent cannot use programs in a folder with special letters in its name, and Blimko is in one: " + instance.PinExe;
+        if (program is null || !IsPlain(program)) return "gpg-agent cannot use programs in a folder with special letters in its name. Blimko is in this folder: " + instance.PinExe;
         try
         {
             var agent = new AgentConf(file);
             var before = agent.Program;
             var alreadyOn = IsThisOne(before);
             var original = !IsOurs(before) && File.Exists(before) ? before : alreadyOn && Settings.Read(instance).OriginalPin is { } saved && File.Exists(saved) ? saved : defaultPin();
-            if (original is null) return "The PIN window of GnuPG was not found. Blimko needs it in case its own cannot open.";
-            if (test(program) is { } problem) return "Blimko's PIN window does not work on this PC, so nothing was changed. " + problem;
+            if (original is null) return "Blimko did not find the PIN window of GnuPG. Blimko needs it if its own window cannot open.";
+            if (test(program) is { } problem) return "Blimko's PIN window does not work on this PC. Blimko changed nothing. " + problem;
             // Saved before the file is written, so that the old value cannot get lost.
             Settings.Update(instance, s => s with { OriginalPin = original });
             agent.SwitchOn(program, change => Settings.Update(instance, s => s with { PinChange = change }));
@@ -67,7 +67,7 @@ public sealed class PinSetup(Instance instance, Func<string?> conf, Func<string?
         {
             var settings = Settings.Read(instance);
             var file = conf();
-            if (file is null && settings.UsePinWindow) return "The settings of GnuPG were not found, so its PIN window could not be brought back.";
+            if (file is null && settings.UsePinWindow) return "Blimko did not find the settings of GnuPG. It could not set the PIN window of GnuPG again.";
             if (file is not null)
             {
                 var agent = new AgentConf(file);
