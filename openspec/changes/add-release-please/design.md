@@ -14,7 +14,7 @@ See proposal.md for the motivation. In Hopp, release-please also makes the tag a
 
 ## Decisions
 
-**Only the pull request.** `skip-github-release` stops release-please before the tag and the release. After the merge the maintainer pulls and runs `release.ps1 v<version>`.
+**Only the pull request.** `skip-github-release` stops release-please before the tag and the release. After the merge the maintainer pulls and runs `release.ps1`. The script reads the version from the manifest. For a test version, the maintainer gives only the suffix, such as `-Pre test.1`. The script refuses it if the stable version is already on GitHub.
 
 **The mark on the pull request.** release-please gives its pull request the label `autorelease: pending` and opens no new one until the label is `autorelease: tagged`. It changes the label only when it makes the release itself. Here `released.yml` changes it after the release is public, and then starts release-please again for commits that came in between.
 

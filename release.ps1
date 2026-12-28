@@ -1,10 +1,12 @@
-# Makes a release:   .\release.ps1 v1.3.0
+# Makes a release:   .\release.ps1
 # Merge the pull request of release-please and pull first. It has the version and the notes.
+# For a test version, add its suffix:   .\release.ps1 -Pre test.1
 # Pushes the tag, waits for the draft that the workflow builds, checks it, signs it and publishes it. It can be stopped
 # and started again at any time. Needs the release key and a token for this repository with "Contents: read and write".
 # The token is asked for, or comes from 1Password when .env has a line BLIMKO_RELEASE_TOKEN=op://... with its secret reference.
 param(
-    [Parameter(Mandatory)][string]$Tag,
+    [string]$Tag, # only to name another version than the next one
+    [string]$Pre,
     [string]$Key = "$env:USERPROFILE\.ssh\blimko-release",
     [string]$Cosign, [string]$Api = 'https://api.github.com', [int]$WaitSeconds = 20) # the last three are for the test
 $ErrorActionPreference = 'Stop'
@@ -61,6 +63,9 @@ function Save-Asset($Asset, [string]$File) {
     finally { $client.Dispose() }
 }
 
+if ($Tag -and $Pre) { throw 'Use the tag or -Pre, not both.' }
+if (-not $Tag) { $Tag = 'v' + (Get-Content "$PSScriptRoot\.release-please-manifest.json" -Raw | ConvertFrom-Json).'.' }
+if ($Pre) { $Tag += "-$Pre" }
 if ($Tag -cnotmatch '^v\d+\.\d+\.\d+(-[a-z0-9.]+)?$') { throw "Not a version tag: $Tag" }
 $version = $Tag.Substring(1)
 if (-not (Test-Path $Key)) { throw "The release key is missing: $Key" }
@@ -76,6 +81,9 @@ if ($tokenReference) {
 }
 else { $token = (New-Object Net.NetworkCredential '', (Read-Host 'GitHub token' -AsSecureString)).Password }
 $headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json' }
+
+$stable = $Tag -replace '-.*'
+if ($Tag -ne $stable -and (Invoke-GitHub "git/ref/tags/$stable")) { throw "$stable is already on GitHub, so it needs no test version. For the next version, merge the pull request of release-please and pull." }
 
 # The commit comes from this PC and not from GitHub, where a stolen account could move the tag.
 $commit = git -C $PSScriptRoot rev-parse --verify --quiet "refs/tags/$Tag^{commit}"
@@ -107,7 +115,7 @@ $all = Invoke-GitHub 'releases?per_page=100'
 $release = @($all | Where-Object tag_name -eq $Tag)
 if ($release.Count -ne 1) { throw "There are $($release.Count) releases for $Tag." }
 $release = $release[0]
-if (-not $release.draft) { throw "$Tag is already published." }
+if (-not $release.draft) { throw "$Tag is already published. For the next version, merge the pull request of release-please and pull." }
 
 $folder = Join-Path ([IO.Path]::GetTempPath()) "blimko-release-$([guid]::NewGuid().ToString('N'))"
 New-Item $folder -ItemType Directory | Out-Null

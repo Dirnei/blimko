@@ -29,11 +29,11 @@ $server = {
             $status = if ($gh.Waits-- -gt 0) { 'in_progress' } else { 'completed' }
             $answer = @{ workflow_runs = @(
                 @{ path = '.github/workflows/test.yml'; head_branch = 'main'; status = 'completed'; conclusion = 'failure' },
-                @{ path = '.github/workflows/release.yml'; head_branch = 'v1.3.0'; status = $status; conclusion = $gh.Conclusion; html_url = 'http://run' }) } | ConvertTo-Json -Depth 5
+                @{ path = '.github/workflows/release.yml'; head_branch = $gh.Tag; status = $status; conclusion = $gh.Conclusion; html_url = 'http://run' }) } | ConvertTo-Json -Depth 5
         }
         elseif ($path.StartsWith('releases?')) {
             $assets = @($gh.Files.Keys | Sort-Object | ForEach-Object { @{ id = $_; name = $_; digest = $gh.Digests[$_] } })
-            $release = @{ id = 7; tag_name = 'v1.3.0'; draft = $gh.Draft; assets = $assets; upload_url = "$($gh.Api)/repos/Dirnei/blimko/upload{?name,label}" }
+            $release = @{ id = 7; tag_name = $gh.Tag; draft = $gh.Draft; assets = $assets; upload_url = "$($gh.Api)/repos/Dirnei/blimko/upload{?name,label}" }
             $answer = ConvertTo-Json @(@{ id = 6; tag_name = 'v1.2.0'; draft = $false; assets = @() }, $release) -Depth 5
         }
         elseif ($path -like 'releases/assets/*' -and $method -eq 'GET') { $code = 302; $c.Response.RedirectLocation = "$($gh.FileServer)/files/$($path.Substring(16))" }
@@ -74,6 +74,7 @@ try {
 
 - First notes
 "@)
+    '{".":"1.3.0"}' | Set-Content "$dir\repo\.release-please-manifest.json" -Encoding ascii
     function Test-Notes([string]$Name, [string]$Version, [string]$Expected) {
         $said = try { & "$dir\repo\release-notes.ps1" $Version } catch { "$_" }
         $ok = $said -ceq ($Expected -replace "`r")
@@ -107,27 +108,27 @@ function op { if ("`$args" -eq 'read op://My vault/GitHub/token') { 'good-token'
 "@ | Set-Content "$dir\git.ps1"
 
     # Published: signed and published. Pushed: the tag was created.
-    function Test-Release([string]$Name, [scriptblock]$Break, [string]$Expected, [string]$Answer = 'y', [string]$Key = 'key', [string]$Token = 'good-token', [string]$Reference, [switch]$Published, [switch]$Pushed) {
+    function Test-Release([string]$Name, [scriptblock]$Break, [string]$Expected, [string]$Answer = 'y', [string]$Key = 'key', [string]$Token = 'good-token', [string]$Reference, [string]$Tag = 'v1.3.0', [string]$Full = 'v1.3.0', [switch]$Published, [switch]$Pushed) {
         Remove-Item "$dir\pushed", "$dir\asked", "$dir\no-proof", "$dir\repo\new", "$dir\repo\.env" -ErrorAction Ignore
         git -C "$dir\repo" -c tag.gpgsign=false tag -f v1.3.0 | Out-Null
         $gh.Files = @{ 'proof.json' = '{}'; 'notes.md' = 'notes'; 'Blimko-1.3.0-full.nupkg' = 'package' }
         $gh.Digests = @{ 'notes.md' = 'sha256:' + 'b' * 64; 'Blimko-1.3.0-full.nupkg' = 'sha256:' + 'a' * 64 }
-        $gh.Files['checksums.txt'] = "Blimko 1.3.0`n$('a' * 64)  Blimko-1.3.0-full.nupkg`n$('b' * 64)  notes.md`n"
-        $gh.HasTag = $gh.HasCommit = $gh.Draft = $true; $gh.Waits = 0; $gh.Conclusion = 'success'
+        $gh.Files['checksums.txt'] = "Blimko $($Full.Substring(1))`n$('a' * 64)  Blimko-1.3.0-full.nupkg`n$('b' * 64)  notes.md`n"
+        $gh.Tag = $Full; $gh.HasTag = $gh.HasCommit = $gh.Draft = $true; $gh.Waits = 0; $gh.Conclusion = 'success'
         $gh.Changes = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList)); $gh.Leaked = $false; $gh.Patch = ''
         if ($Reference) { "# for release.ps1`r`nBLIMKO_RELEASE_TOKEN=$Reference" | Set-Content "$dir\repo\.env" }
         & $Break
         $sums = $gh.Files['checksums.txt']
         $ErrorActionPreference = 'Continue'
-        $out = powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$dir\git.ps1'; function Read-Host([string]`$Prompt, [switch]`$AsSecureString) { Write-Host `$Prompt; if (`$AsSecureString) { ConvertTo-SecureString '$Token' -AsPlainText -Force } else { '$Answer' } }; & '$dir\repo\release.ps1' v1.3.0 -Key '$dir\$Key' -Cosign '$dir\cosign.cmd' -Api '$($gh.Api)' -WaitSeconds 0" 2>&1 | Out-String
+        $out = powershell -NoProfile -ExecutionPolicy Bypass -Command ". '$dir\git.ps1'; function Read-Host([string]`$Prompt, [switch]`$AsSecureString) { Write-Host `$Prompt; if (`$AsSecureString) { ConvertTo-SecureString '$Token' -AsPlainText -Force } else { '$Answer' } }; & '$dir\repo\release.ps1' $Tag -Key '$dir\$Key' -Cosign '$dir\cosign.cmd' -Api '$($gh.Api)' -WaitSeconds 0" 2>&1 | Out-String
         $ErrorActionPreference = 'Stop'
         $flat = $out -replace '\s+', ' '
-        $ok = $flat.Contains($Expected) -and ($gh.Changes.Count -gt 0) -eq $Published -and (Test-Path "$dir\pushed") -eq $Pushed -and (-not $Pushed -or $flat.Contains('Build it as v1.3.0? [y/n]')) -and -not $gh.Leaked -and -not $flat.Contains('good-token')
+        $ok = $flat.Contains($Expected) -and ($gh.Changes.Count -gt 0) -eq $Published -and (Test-Path "$dir\pushed") -eq $Pushed -and (-not $Pushed -or $flat.Contains("Build it as ${Full}? [y/n]")) -and -not $gh.Leaked -and -not $flat.Contains('good-token')
         if ($ok -and $Published) {
             [IO.File]::WriteAllBytes("$dir\sig", $gh.Signature); [IO.File]::WriteAllText("$dir\sums", $sums)
             cmd /d /c "`"$keygen`" -Y verify -f `"$dir\repo\release-keys`" -I release@blimko -n blimko-release -s `"$dir\sig`" < `"$dir\sums`"" | Out-Null
             $asked = Get-Content "$dir\asked"
-            $ok = $LASTEXITCODE -eq 0 -and $asked.Contains($commit) -and $asked.Contains('/release.yml@refs/tags/v1.3.0') -and
+            $ok = $LASTEXITCODE -eq 0 -and $asked.Contains($commit) -and $asked.Contains("/release.yml@refs/tags/$Full ") -and
                 $gh.Changes[-1] -eq 'PATCH releases/7' -and $gh.Changes[-2] -eq 'POST upload?name=checksums.txt.sig' -and ($gh.Patch | ConvertFrom-Json).draft -eq $false
         }
         Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $Name"
@@ -136,6 +137,14 @@ function op { if ("`$args" -eq 'read op://My vault/GitHub/token') { 'good-token'
     $new = { $gh.HasTag = $false; git -C "$dir\repo" tag -d v1.3.0 | Out-Null }
 
     Test-Release 'New release: tag, build, signature' { & $new; $gh.Waits = 3 } 'Published: http://published' -Published -Pushed
+    Test-Release 'Version from release-please' $new 'Published: http://published' -Tag '' -Published -Pushed
+    Test-Release 'Version from release-please is already published' { $gh.Draft = $false } 'v1.3.0 is already published' -Tag ''
+    Test-Release 'Test version from its suffix' $new 'Published: http://published' -Tag '-Pre test.1' -Full 'v1.3.0-test.1' -Published -Pushed
+    Test-Release 'Test version from its tag' { & $new; git -C "$dir\repo" tag -d v1.3.0-test.1 | Out-Null } 'Published: http://published' -Tag 'v1.3.0-test.1' -Full 'v1.3.0-test.1' -Published -Pushed
+    Test-Release 'Test version after the stable one' {} 'v1.3.0 is already on GitHub' -Tag '-Pre test.2' -Full 'v1.3.0-test.2'
+    Test-Release 'Not a suffix' {} 'Not a version tag: v1.3.0-Test_1' -Tag '-Pre Test_1'
+    Test-Release 'Tag and suffix' {} 'Use the tag or -Pre, not both.' -Tag 'v1.3.0 -Pre test.1'
+    Test-Release 'Not a version' {} 'Not a version tag: 1.3' -Tag '1.3'
     Test-Release 'Started again after the build' {} 'Published: http://published' -Published
     Test-Release 'Started again after the upload' { $gh.Files['checksums.txt.sig'] = 'old' } 'Published: http://published' -Published
     Test-Release 'No tag wanted' $new 'Nothing was changed.' -Answer 'n'

@@ -43,8 +43,9 @@ node --test tests/page-test.mjs
 
 1. Merge the pull request of release-please. It has the next version and its notes in `CHANGELOG.md`.
 2. Pull `main`.
-3. Run `.\release.ps1 v<version>`. It makes the tag, waits for the build, signs the files and publishes them.
+3. Run `.\release.ps1`. It reads the version, makes the tag, waits for the build, signs the files and publishes them.
 
+- For a test version, run `.\release.ps1 -Pre test.1` before step 3. The script adds the suffix to the next version.
 - Only the maintainer does these steps. Agents must not merge the pull request, make a tag or run `release.ps1`.
 - You can correct the notes in `CHANGELOG.md` before step 3. Do not change the version by hand.
 
