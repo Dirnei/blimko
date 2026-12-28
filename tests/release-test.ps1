@@ -52,8 +52,46 @@ $gh.Api, $gh.FileServer = $listeners | ForEach-Object { ([string]@($_.Prefixes)[
 $shells = $listeners | ForEach-Object { $p = [PowerShell]::Create().AddScript($server).AddArgument($_).AddArgument($gh); [void]$p.BeginInvoke(); $p }
 
 try {
-    New-Item "$dir\repo\docs\releases" -ItemType Directory | Out-Null
-    Copy-Item "$root\release.ps1" "$dir\repo"; 'notes' | Set-Content "$dir\repo\docs\releases\1.3.0.md"
+    New-Item "$dir\repo", "$dir\package" -ItemType Directory | Out-Null
+    Copy-Item "$root\release.ps1", "$root\release-notes.ps1", "$root\checksums.ps1" "$dir\repo"
+    # The format of release-please, with a letter that is not ASCII
+    [IO.File]::WriteAllText("$dir\repo\CHANGELOG.md", @"
+# Changelog
+
+## [1.3.0](https://github.com/Dirnei/blimko/compare/v1.2.0...v1.3.0) (2026-12-28)
+
+
+### Features
+
+* show the name of M$([char]0xfc)ller ([9c63541](https://github.com/Dirnei/blimko/commit/9c63541)), closes [#7](https://github.com/Dirnei/blimko/issues/7)
+
+
+### Bug Fixes
+
+* open the window (again) ([5409bf0](https://github.com/Dirnei/blimko/commit/5409bf0))
+
+## 1.2.0
+
+- First notes
+"@)
+    function Test-Notes([string]$Name, [string]$Version, [string]$Expected) {
+        $said = try { & "$dir\repo\release-notes.ps1" $Version } catch { "$_" }
+        $ok = $said -ceq ($Expected -replace "`r")
+        Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) $Name"
+        if (-not $ok) { $script:failed++; Write-Host $said }
+    }
+    $notes = "### Features`n`n* show the name of M$([char]0xfc)ller, closes #7`n`n### Bug Fixes`n`n* open the window (again)"
+    Test-Notes 'Notes of the newest version' '1.3.0' $notes
+    Test-Notes 'Notes of a test version' '1.3.0-test.1' $notes
+    Test-Notes 'Notes of the oldest version' '1.2.0' '- First notes'
+    Test-Notes 'Notes that are missing' '1.3' 'The release notes are missing in CHANGELOG.md: 1.3'
+    'Blimko-win-Setup.exe', 'Blimko-1.3.0-full.nupkg', 'Blimko.AppImage', 'Blimko-1.3.0-linux-full.nupkg', 'Blimko-osx-Setup.pkg', 'Blimko-1.3.0-osx-full.nupkg' | ForEach-Object { 'x' | Set-Content "$dir\package\$_" }
+    & "$dir\repo\checksums.ps1" -Package "$dir\package" -Version '1.3.0' -Output "$dir\release" | Out-Null
+    $hash = (Get-FileHash "$dir\release\notes.md").Hash.ToLowerInvariant()
+    $ok = [IO.File]::ReadAllText("$dir\release\notes.md") -ceq "$notes`n" -and (Get-Content "$dir\release\checksums.txt") -ccontains "$hash  notes.md"
+    Write-Host "$(if ($ok) { 'ok    ' } else { 'FAILED' }) Notes in the checksums"
+    if (-not $ok) { $failed++ }
+
     foreach ($k in 'key', 'wrong') { cmd /d /c "`"$keygen`" -q -t ecdsa -b 256 -N `"`" -f `"$dir\$k`"" }
     "release@blimko namespaces=`"blimko-release`" $(Get-Content "$dir\key.pub")" | Set-Content "$dir\repo\release-keys" -Encoding ascii
     git -C "$dir\repo" init -q; git -C "$dir\repo" config core.autocrlf false; git -C "$dir\repo" add .
@@ -101,6 +139,8 @@ function op { if ("`$args" -eq 'read op://My vault/GitHub/token') { 'good-token'
     Test-Release 'Started again after the build' {} 'Published: http://published' -Published
     Test-Release 'Started again after the upload' { $gh.Files['checksums.txt.sig'] = 'old' } 'Published: http://published' -Published
     Test-Release 'No tag wanted' $new 'Nothing was changed.' -Answer 'n'
+    Test-Release 'No notes' { & $new; '# Changelog' | Set-Content "$dir\repo\CHANGELOG.md" } 'The release notes are missing in CHANGELOG.md: 1.3.0'
+    git -C "$dir\repo" checkout -q CHANGELOG.md
     Test-Release 'Changes not committed' { & $new; 'x' | Set-Content "$dir\repo\new" } 'not committed'
     Test-Release 'Commit not pushed' { & $new; $gh.HasCommit = $false } 'is not on GitHub yet'
     Test-Release 'Wrong token' {} 'refuses the token' -Token 'bad-token'

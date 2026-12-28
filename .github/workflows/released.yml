@@ -21,3 +21,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+
+  next:
+    name: Allow next version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # to start the other workflow
+      issues: write # for the labels
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # release-please opens no new pull request before the last one has this label. It sets the label only when it
+      # makes the release itself.
+      - name: Mark pull request as released
+        run: |
+          gh api "repos/$GH_REPO/issues?state=closed&labels=autorelease:%20pending" --jq '.[] | select(.pull_request.merged_at) | .number' > merged
+          while read -r number; do
+            gh api "repos/$GH_REPO/issues/$number/labels" -f 'labels[]=autorelease: tagged' --silent
+            gh api -X DELETE "repos/$GH_REPO/issues/$number/labels/autorelease:%20pending" --silent
+          done < merged
+      - name: Start release-please
+        run: gh workflow run release-please.yml --ref main

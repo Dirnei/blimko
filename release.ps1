@@ -1,4 +1,5 @@
 # Makes a release:   .\release.ps1 v1.3.0
+# Merge the pull request of release-please and pull first. It has the version and the notes.
 # Pushes the tag, waits for the draft that the workflow builds, checks it, signs it and publishes it. It can be stopped
 # and started again at any time. Needs the release key and a token for this repository with "Contents: read and write".
 # The token is asked for, or comes from 1Password when .env has a line BLIMKO_RELEASE_TOKEN=op://... with its secret reference.
@@ -63,8 +64,7 @@ function Save-Asset($Asset, [string]$File) {
 if ($Tag -cnotmatch '^v\d+\.\d+\.\d+(-[a-z0-9.]+)?$') { throw "Not a version tag: $Tag" }
 $version = $Tag.Substring(1)
 if (-not (Test-Path $Key)) { throw "The release key is missing: $Key" }
-$notes = "docs/releases/$($version -replace '-.*').md"
-if (-not (Test-Path "$PSScriptRoot\$notes")) { throw "The release notes are missing: $notes" }
+& "$PSScriptRoot\release-notes.ps1" $version | Out-Null # stops if there are no notes
 
 $tokenReference = if (Test-Path "$PSScriptRoot\.env") {
     Get-Content "$PSScriptRoot\.env" | Where-Object { $_ -match '^\s*BLIMKO_RELEASE_TOKEN\s*=\s*(.+?)\s*$' } | ForEach-Object { $Matches[1].Trim('"', "'") } | Select-Object -Last 1

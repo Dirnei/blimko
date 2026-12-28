@@ -1,0 +1,28 @@
+name: Release pull request
+
+# Keeps a pull request with the next version and its notes, from the commits with feat: and fix:.
+# It only prepares a version. After the merge, the maintainer makes the release with release.ps1.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-please
+
+jobs:
+  prepare:
+    name: Prepare version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # for the branch of the pull request
+      issues: write # for its labels
+      pull-requests: write
+    steps:
+      - name: Update pull request
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          skip-github-release: true # the tag comes from the PC of the maintainer

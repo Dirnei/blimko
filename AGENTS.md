@@ -12,6 +12,16 @@ These rules apply to all people and coding agents that change this repository.
 
 ## Commits
 
+- Use [Conventional Commits](https://www.conventionalcommits.org): `type: what changes`. release-please uses the prefixes to make the version and the changelog.
+
+  | Prefix | For | Version before 1.0.0 |
+  |---|---|---|
+  | `feat:` | something new for the user | 0.x.0 |
+  | `fix:` | a bug that a user can see | 0.0.x |
+  | `feat!:`, `fix!:` | a breaking change | 0.x.0 |
+  | `docs:`, `refactor:`, `test:`, `ci:`, `build:`, `chore:` | everything else | none |
+
+- The changelog shows the `feat:` and `fix:` subjects. Write them for users.
 - Write only a subject line, with a maximum of 74 characters. Do not add a body or trailers.
 - Keep the history of `main` linear: rebase, then fast-forward. Do not make merge commits.
 
@@ -28,6 +38,15 @@ node --test tests/page-test.mjs
 - The programs are compiled natively. A native build can fail when the tests pass, so also run `.\build.ps1` after changes to packages, JSON or reflection.
 - Do not skip tests, suppress warnings or leave catch blocks empty.
 - Automated tests must not need a YubiKey, a running gpg-agent or a real scheduled task.
+
+## Releases
+
+1. Merge the pull request of release-please. It has the next version and its notes in `CHANGELOG.md`.
+2. Pull `main`.
+3. Run `.\release.ps1 v<version>`. It makes the tag, waits for the build, signs the files and publishes them.
+
+- Only the maintainer does these steps. Agents must not merge the pull request, make a tag or run `release.ps1`.
+- You can correct the notes in `CHANGELOG.md` before step 3. Do not change the version by hand.
 
 ## Specs
 
