@@ -14,8 +14,10 @@ const pages = ['index.html', 'en/index.html', 'impressum.html', 'en/imprint.html
 const files = ['Blimko-win-Setup.exe', 'Blimko.AppImage', 'Blimko-osx-Setup.pkg'];
 let folder, answer;
 const server = createServer((request, response) => {
-  assert.equal(request.url, '/repos/Dirnei/blimko/releases/latest');
-  response.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer.body ?? {}));
+  const path = request.url.replace('/repos/Dirnei/blimko/', '');
+  assert.ok(['releases/latest', 'releases?per_page=100'].includes(path), path);
+  const { status, body } = path === 'releases/latest' ? answer : answer.list ?? { status: 200, body: [] };
+  response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body ?? {}));
 });
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), 'blimko-page-'));
@@ -55,10 +57,28 @@ test('Without a release, both pages say so and have no download', async () => {
   for (const page of pages.slice(0, 2)) assert.doesNotMatch(await read(page), /releases\/latest\/download/);
 });
 
+// The time is the day of publication.
+const pre = (tag, day, more) => ({ tag_name: tag, prerelease: true, draft: false, published_at: `2026-01-${day}T00:00:00Z`, ...more });
+const list = (...body) => ({ list: { status: 200, body } });
+for (const [name, github, expected] of [
+  ['before the first release', { status: 404, ...list(pre('v0.1.0-test.4', '04'), pre('v0.1.0-test.10', '10'), pre('v0.1.0-test.5', '05')) }, '0.1.0-test.10'],
+  ['of the next version', { ...release('v1.9.0', files), ...list(pre('v1.10.0-test.1', '10'), pre('v1.9.0-test.1', '05')) }, '1.10.0-test.1'],
+  ['whose stable version is out', { ...release('v1.3.0', files), ...list(pre('v1.3.0-test.2', '10'), pre('v1.2.0-test.1', '11')) }, null],
+  ['that is a draft or has a strange tag', { status: 404, ...list(pre('v0.1.0-test.1', '10', { draft: true }), pre('v1-"><script>', '11'), pre('v0.1.0', '12', { prerelease: false })) }, null],
+]) test(`Test version ${name}: ${expected ?? 'not shown'}`, async () => {
+  const { error, read } = await build(github);
+  assert.equal(error, null);
+  for (const page of pages.slice(0, 2)) {
+    const shown = [...(await read(page)).matchAll(/releases\/tag\/v([^"]+)">Test ?version ([^<]+)</g)].map(m => m.slice(1));
+    assert.deepEqual(shown, expected ? [[expected, expected]] : []);
+    assert.doesNotMatch(await read(page), /test-->|<!--test/);
+  }
+});
+
 test('All contact details are filled in and cannot be markup', async () => {
   const { read } = await build({ status: 404 });
   for (const page of pages) assert.doesNotMatch(await read(page), /\{\{/);
-  for (const page of pages.slice(2)) assert.match(await read(page), /Test &#60;Person&#62;\nStreet 1\nTown/);
+  for (const page of pages.slice(2)) assert.match(await read(page), /Test &#60;Person&#62;\r?\nStreet 1\nTown/);
 });
 
 test('Links between the files of the page work', async () => {
@@ -72,6 +92,7 @@ test('Links between the files of the page work', async () => {
 
 for (const [name, github, contact, expected] of [
   ['GitHub fails', { status: 500 }, {}, /GitHub answered with 500/],
+  ['GitHub fails for the test versions', { status: 404, list: { status: 502 } }, {}, /GitHub answered with 502/],
   ['A file is missing in the release', release('v1.3.0', files.slice(1)), {}, /has no Blimko-win-Setup\.exe/],
   ['The tag is strange', release('v1"><script>', files), {}, /Unexpected tag/],
   ['The address is missing', { status: 404 }, { IMPRESSUM_ADDRESS: ' ' }, /IMPRESSUM_ADDRESS is missing/],

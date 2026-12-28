@@ -15,6 +15,10 @@
 
 - [x] 3.1 Add `pages.yml` and `released.yml` with pinned actions, run the page test on each push, and verify the files with a YAML parser
 
+## 4. Test versions
+
+- [x] 4.1 Show the newest test version and update the page after each published version, and verify with the page test and screenshots
+
 ## Workflow follow-up
 
 - (user) Set the Pages source to "GitHub Actions" and add the secrets `IMPRESSUM_NAME`, `IMPRESSUM_ADDRESS` and `IMPRESSUM_EMAIL`.

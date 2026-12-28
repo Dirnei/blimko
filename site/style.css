@@ -19,6 +19,7 @@ h1 img { width: 1.5em; height: 1.5em; margin: 0 -.16em 0 -.2em; flex: none; }
 .get a:first-child { display: table; padding: 13px 26px; margin: 0 0 8px; border-radius: 10px; background: var(--navy); color: #fff; text-decoration: none; }
 .get a:first-child:hover { background: #33475c; }
 .version { margin-top: 6px; }
+.version a { display: inline-block; padding: 8px 0; }
 .solid, .outline { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 24px; border: 2px solid var(--navy); border-radius: 10px; font-weight: 600; text-decoration: none; }
 .solid { background: var(--navy); color: #fff; }
 .solid:hover { background: #33475c; }

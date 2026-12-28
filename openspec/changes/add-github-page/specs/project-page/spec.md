@@ -17,8 +17,19 @@ The page SHALL show the version of the latest stable release and offer its files
 - **WHEN** there are only test versions
 - **THEN** the page says that the download will be available soon and shows no download link
 
+### Requirement: Show the newest test version
+The page SHALL name the newest test version, say that it can have bugs, and link to its release on GitHub. It SHALL do this only while the stable version with the same or a higher number is not out.
+
+#### Scenario: Test version of the next release
+- **WHEN** 1.2.0 is the latest stable release and 1.3.0-test.1 is out
+- **THEN** the page offers the files of 1.2.0 and links to 1.3.0-test.1 below them
+
+#### Scenario: Stable version is out
+- **WHEN** the maintainer publishes 1.3.0
+- **THEN** the page shows 1.3.0 and no test version
+
 ### Requirement: Keep the page current
-The system SHALL update the page after each push to `main` and after each published stable release.
+The system SHALL update the page after each push to `main` and after each published release.
 
 #### Scenario: New release
 - **WHEN** the maintainer publishes a release

@@ -19,7 +19,8 @@ if (location.hash !== '#de' && !navigator.languages.some(l => l.startsWith('de')
   <h1><img src="blimko-icon.svg" alt="">Blimko</h1>
   <div>
     <p class="lead">Blimko verbindet deinen YubiKey mit SSH, unter Windows, WSL, Linux und macOS. Und es zeigt dir, welches Programm gerade deine PIN braucht.</p>
-    <!-- .github/build-page.mjs keeps the first part without a release, and the second part with one. -->
+    <!-- .github/build-page.mjs keeps the first part without a release, and the second part with one.
+         It keeps the test version only while its stable version is not out. -->
     <!--download--><p class="version">Der Download ist bald verfügbar.</p><!--release
     <p class="get" id="downloads">
       <a data-system="windows" href="{{WINDOWS}}">Für Windows herunterladen</a>
@@ -28,6 +29,7 @@ if (location.hash !== '#de' && !navigator.languages.some(l => l.startsWith('de')
     </p>
     <p class="version">Version {{VERSION}}, kostenlos</p>
     /download-->
+    <!--test <p class="version"><a href="{{TEST_PAGE}}">Testversion {{TEST}}</a>, kann Fehler enthalten</p> /test-->
   </div>
 </header>
 <main>

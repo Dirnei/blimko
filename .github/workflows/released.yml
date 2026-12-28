@@ -1,9 +1,9 @@
 name: Released
 
-# Runs when release.ps1 has published a stable version. Test versions do not start it.
+# Runs when release.ps1 has published a version. "released" and "prereleased" would miss a test version that was a draft.
 on:
   release:
-    types: [released]
+    types: [published]
 
 permissions: {}
 
@@ -24,6 +24,7 @@ jobs:
 
   next:
     name: Allow next version
+    if: ${{ !github.event.release.prerelease }} # the pull request is for the stable version
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

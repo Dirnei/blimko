@@ -22,7 +22,9 @@ See proposal.md for the motivation. The user approved a preview of the German pa
 
 **All three downloads are in the HTML.** A script moves the system of the visitor to the front. Without the script, Windows is first and all links work.
 
-**The release tells the page to update.** `release.yml` makes only a draft, and `release.ps1` publishes it later with the token of the user. That starts `released.yml`, which starts `pages.yml` on `main`. The deployment does not run on the tag, because the environment `github-pages` accepts only the default branch in its default setting. The event `released` does not occur for test versions.
+**The release tells the page to update.** `release.yml` makes only a draft, and `release.ps1` publishes it later with the token of the user. That starts `released.yml`, which starts `pages.yml` on `main`. The deployment does not run on the tag, because the environment `github-pages` accepts only the default branch in its default setting. `released.yml` uses the event `published`, because GitHub does not send `prereleased` for a test version that was a draft.
+
+**The test version is only a link to its release.** Visitors see the notes before they download, and the normal download stays the first choice. A test version gets its stable version as an update (see the change `releases-and-updates`).
 
 **Contact details come from secrets.** They are not in the repository, because a private address could not be removed from the Git history. The build stops if one is missing. The secrets have the same names as in Hopp.
 
@@ -31,7 +33,7 @@ See proposal.md for the motivation. The user approved a preview of the German pa
 ## Tested / Assumed
 
 - Tested in this change: the build step with a pretended GitHub API, and the pages in Chrome.
-- Assumed: the event `released` after `release.ps1`, and the deployment. Both need GitHub.
+- Assumed: the event `published` after `release.ps1`, and the deployment. Both need GitHub.
 
 ## Risks / Trade-offs
 
