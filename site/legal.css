@@ -1,0 +1,11 @@
+@font-face { font-family: Fredoka; font-weight: 600; font-display: swap; src: url(fredoka.woff2) format("woff2"); }
+body { margin: 0; padding: clamp(32px, 6vw, 72px) clamp(20px, 5vw, 72px); background: #ffd23f; color: #1d2b3a; font: 17px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 38rem; overflow-wrap: break-word; }
+h1, h2 { font-family: Fredoka, sans-serif; font-weight: 600; line-height: 1.1; letter-spacing: -.01em; }
+h1 { font-size: 44px; margin: 32px 0 20px; }
+h2 { font-size: 22px; margin: 32px 0 8px; }
+p { margin: 0 0 12px; }
+address { font-style: normal; white-space: pre-line; margin-bottom: 12px; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid #1d2b3a; outline-offset: 3px; }
+nav { display: flex; justify-content: space-between; gap: 24px; }

@@ -1,0 +1,23 @@
+name: Released
+
+# Runs when release.ps1 has published a stable version. Test versions do not start it.
+on:
+  release:
+    types: [released]
+
+permissions: {}
+
+jobs:
+  page:
+    name: Update page
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # to start the other workflow
+    steps:
+      # Not from here: this runs on the tag, and by default Pages accepts only the main branch.
+      - name: Start page workflow
+        run: gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

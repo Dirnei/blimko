@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blimko: Your YubiKey for SSH</title>
+<meta name="description" content="Blimko connects your YubiKey to SSH on Windows, WSL, Linux and macOS. It shows which program needs your PIN.">
+<link rel="icon" href="../tray-ready.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="alternate" hreflang="de" href="../">
+</head>
+<body>
+<header class="intro">
+  <a class="language" href="../index.html#de" lang="de" hreflang="de">Deutsch</a>
+  <h1><img src="../blimko-icon.svg" alt="">Blimko</h1>
+  <div>
+    <p class="lead">Blimko connects your YubiKey to SSH on Windows, WSL, Linux and macOS. It also shows you which program needs your PIN.</p>
+    <!-- See ../index.html -->
+    <!--download--><p class="version">The download will be available soon.</p><!--release
+    <p class="get" id="downloads">
+      <a data-system="windows" href="{{WINDOWS}}">Download for Windows</a>
+      <a data-system="linux" href="{{LINUX}}">Download for Linux</a>
+      <a data-system="mac" href="{{MAC}}">Download for macOS</a>
+    </p>
+    <p class="version">Version {{VERSION}}, free</p>
+    /download-->
+  </div>
+</header>
+<main>
+  <section aria-label="Try Blimko">
+    <div class="try">
+      <button class="solid" id="push" type="button">Run git push</button>
+      <button class="outline" id="key" type="button" data-in="Plug in the YubiKey" data-out="Unplug the YubiKey"></button>
+    </div>
+    <div class="scenes">
+      <div class="scene dark" role="group" aria-label="Dark desktop"></div>
+      <div class="scene light" role="group" aria-label="Light desktop"></div>
+    </div>
+  </section>
+  <div class="facts">
+    <section>
+      <h2>Features</h2>
+      <ul>
+        <li>SSH with the YubiKey for ssh, Git and VS Code</li>
+        <li>A switch for each WSL system</li>
+        <li>PIN window that names the program and the server</li>
+        <li>Restarts gpg-agent when it does not answer</li>
+        <li>Updates only if you agree</li>
+        <li>No administrator rights necessary</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Requirements</h2>
+      <table>
+        <tbody>
+          <tr><th scope="row">Windows</th><td><a href="https://www.gpg4win.org">Gpg4win</a> with <code>enable-putty-support</code> in <code>gpg-agent.conf</code></td></tr>
+          <tr><th scope="row">Linux</th><td>GnuPG with <code>scdaemon</code>, systemd and FUSE</td></tr>
+          <tr><th scope="row">macOS</th><td>Apple chip and GnuPG, for example from <a href="https://brew.sh">Homebrew</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section>
+      <h2>Installation</h2>
+      <p><strong>Windows:</strong> Run the installer. Windows can show a warning, because Blimko has no Windows signature yet. If you see the warning, click “More info”. Then click “Run anyway”.</p>
+      <p><strong>Linux:</strong> Make the AppImage executable. Then run it.</p>
+      <p><strong>macOS:</strong> Open the package. macOS blocks it, because it has no Apple signature yet. Open “Privacy &amp; Security” in the System Settings. Then click “Open Anyway”.</p>
+      <p><a href="https://github.com/Dirnei/blimko#check-a-download">Check the download first</a></p>
+    </section>
+    <section>
+      <h2>Support</h2>
+      <p>Blimko is free. If you want, you can support its development with a donation.</p>
+      <p class="donate"><a class="outline" href="https://github.com/sponsors/Dirnei">GitHub Sponsors</a> <a class="outline" href="https://ko-fi.com/Dirnei">Ko-fi</a></p>
+    </section>
+  </div>
+</main>
+<footer>
+  <span>Unofficial project, not affiliated with Yubico.</span>
+  <nav><a href="imprint.html">Imprint and privacy</a><a href="https://github.com/Dirnei/blimko">Source code on GitHub</a></nav>
+</footer>
+<script src="../demo.js"></script>
+</body>
+</html>

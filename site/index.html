@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blimko: Dein YubiKey für SSH</title>
+<meta name="description" content="Blimko verbindet deinen YubiKey mit SSH, unter Windows, WSL, Linux und macOS, und zeigt, welches Programm deine PIN braucht.">
+<link rel="icon" href="tray-ready.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" hreflang="en" href="en/">
+<script>
+// Visitors without German in their settings get the English page. Its language link leads back here with #de.
+if (location.hash !== '#de' && !navigator.languages.some(l => l.startsWith('de'))) location.replace('en/index.html');
+</script>
+</head>
+<body>
+<header class="intro">
+  <a class="language" href="en/index.html" lang="en" hreflang="en">English</a>
+  <h1><img src="blimko-icon.svg" alt="">Blimko</h1>
+  <div>
+    <p class="lead">Blimko verbindet deinen YubiKey mit SSH, unter Windows, WSL, Linux und macOS. Und es zeigt dir, welches Programm gerade deine PIN braucht.</p>
+    <!-- .github/build-page.mjs keeps the first part without a release, and the second part with one. -->
+    <!--download--><p class="version">Der Download ist bald verfügbar.</p><!--release
+    <p class="get" id="downloads">
+      <a data-system="windows" href="{{WINDOWS}}">Für Windows herunterladen</a>
+      <a data-system="linux" href="{{LINUX}}">Für Linux herunterladen</a>
+      <a data-system="mac" href="{{MAC}}">Für macOS herunterladen</a>
+    </p>
+    <p class="version">Version {{VERSION}}, kostenlos</p>
+    /download-->
+  </div>
+</header>
+<main>
+  <section aria-label="Blimko ausprobieren">
+    <div class="try">
+      <button class="solid" id="push" type="button">git push ausführen</button>
+      <button class="outline" id="key" type="button" data-in="YubiKey einstecken" data-out="YubiKey abziehen"></button>
+    </div>
+    <div class="scenes" lang="en">
+      <div class="scene dark" role="group" aria-label="Dark desktop"></div>
+      <div class="scene light" role="group" aria-label="Light desktop"></div>
+    </div>
+  </section>
+  <div class="facts">
+    <section>
+      <h2>Funktionen</h2>
+      <ul>
+        <li>SSH mit dem YubiKey für ssh, Git und VS Code</li>
+        <li>WSL-Systeme einzeln einschaltbar</li>
+        <li>PIN-Fenster, das Programm und Server nennt</li>
+        <li>Startet gpg-agent neu, wenn er nicht mehr antwortet</li>
+        <li>Updates nur, wenn du zustimmst</li>
+        <li>Keine Administratorrechte nötig</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Voraussetzungen</h2>
+      <table>
+        <tbody>
+          <tr><th scope="row">Windows</th><td><a href="https://www.gpg4win.org">Gpg4win</a> mit <code>enable-putty-support</code> in <code>gpg-agent.conf</code></td></tr>
+          <tr><th scope="row">Linux</th><td>GnuPG mit <code>scdaemon</code>, systemd und FUSE</td></tr>
+          <tr><th scope="row">macOS</th><td>Apple-Chip und GnuPG, zum Beispiel aus <a href="https://brew.sh">Homebrew</a></td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section>
+      <h2>Installation</h2>
+      <p><strong>Windows:</strong> Installationsprogramm starten. Windows warnt eventuell, weil Blimko noch nicht signiert ist. Dann auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken.</p>
+      <p><strong>Linux:</strong> AppImage ausführbar machen und starten.</p>
+      <p><strong>macOS:</strong> Paket öffnen. macOS blockiert es, weil Apple es noch nicht signiert hat. Dann in den Systemeinstellungen unter „Datenschutz &amp; Sicherheit“ auf „Dennoch öffnen“ klicken.</p>
+      <p><a href="https://github.com/Dirnei/blimko#check-a-download">Download vorher prüfen</a></p>
+    </section>
+    <section>
+      <h2>Unterstützen</h2>
+      <p>Blimko ist kostenlos. Wer möchte, kann die Entwicklung mit einer Spende unterstützen.</p>
+      <p class="donate"><a class="outline" href="https://github.com/sponsors/Dirnei">GitHub Sponsors</a> <a class="outline" href="https://ko-fi.com/Dirnei">Ko-fi</a></p>
+    </section>
+  </div>
+</main>
+<footer>
+  <span>Inoffizielles Projekt, nicht mit Yubico verbunden.</span>
+  <nav><a href="impressum.html">Impressum und Datenschutz</a><a href="https://github.com/Dirnei/blimko">Quellcode auf GitHub</a></nav>
+</footer>
+<script src="demo.js"></script>
+</body>
+</html>
